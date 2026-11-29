@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+from contextlib import redirect_stdout
 
-from battle_agent import battle_action, choose_doubles_turn, choose_lineup, effectiveness, use_dataset
+from battle_agent import (
+    battle_action,
+    choose_doubles_turn,
+    choose_lineup,
+    effectiveness,
+    usage_score,
+    use_dataset,
+    use_draft_prior,
+)
 
 
 def setUpModule():
     use_dataset(None)
+    use_draft_prior(None)
 
 
 def mon(species: str, types: list[str], **stats: int) -> dict:
@@ -66,7 +77,7 @@ class LineupTests(unittest.TestCase):
         self.assertEqual(call["action"]["type"], "select_lineup")
         self.assertIn("garchomp", call["action"]["bring"])
 
-    def test_draft_is_not_a_battle_decision(self):
+    def test_draft_with_no_cards_returns_nothing(self):
         self.assertIsNone(battle_action({"phase": "draft", "legal_actions": {"actions": [{"input": {}}]}}))
 
 
@@ -288,6 +299,121 @@ class PriorTests(unittest.TestCase):
             {"roster": ["machamp", "snorlax", "blissey", "chansey", "ditto", "kangaskhan"]},
         )
         self.assertIn("kangaskhan", action["bring"])
+
+
+class DraftTests(unittest.TestCase):
+    def tearDown(self):
+        use_draft_prior(None)
+
+    def test_formula_rewards_win_rate_and_sample_size(self):
+        self.assertAlmostEqual(usage_score(10, 0.6), 20.0)
+        self.assertAlmostEqual(usage_score(10, 0.1), 10.0)
+        self.assertGreater(usage_score(10, 0.8), usage_score(10, 0.6))
+        self.assertGreater(usage_score(30, 0.5), usage_score(10, 0.5))
+
+    def test_first_pick_uses_the_species_record(self):
+        use_draft_prior({
+            "pokemon": {
+                "pelipper": {"name": "Pelipper", "games": 400, "win_rate": 0.55},
+                "magikarp": {"name": "Magikarp", "games": 8, "win_rate": 0.4},
+            },
+            "pairs": {},
+        })
+        state = _draft_state(
+            [{"card_id": "vgc-magikarp", "species": "Magikarp"}, {"card_id": "vgc-pelipper", "species": "Pelipper"}],
+            [],
+        )
+        call = battle_action(state)
+        self.assertEqual(call["action"], {"type": "draft_pick", "card_id": "vgc-pelipper"})
+
+    def test_later_pick_adds_the_pair_record(self):
+        use_draft_prior({
+            "pokemon": {
+                "archaludon": {"name": "Archaludon", "games": 20, "win_rate": 0.5},
+                "incineroar": {"name": "Incineroar", "games": 80, "win_rate": 0.55},
+            },
+            "pairs": {
+                "archaludon|pelipper": {"games": 200, "win_rate": 0.7},
+            },
+        })
+        state = _draft_state(
+            [
+                {"card_id": "vgc-incineroar", "species": "Incineroar"},
+                {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            ],
+            ["Pelipper"],
+        )
+        call = battle_action(state)
+        self.assertEqual(call["action"]["card_id"], "vgc-archaludon")
+
+    def test_draft_and_preview_print_the_top_duos(self):
+        use_draft_prior({
+            "pokemon": {
+                "archaludon": {"name": "Archaludon", "games": 20, "wins": 10, "losses": 10, "win_rate": 0.5},
+                "pelipper": {"name": "Pelipper", "games": 30, "wins": 18, "losses": 12, "win_rate": 0.6},
+            },
+            "pairs": {
+                "archaludon|pelipper": {
+                    "pokemon": ["Archaludon", "Pelipper"],
+                    "games": 200,
+                    "wins": 140,
+                    "losses": 60,
+                    "win_rate": 0.7,
+                },
+            },
+        })
+        draft_output = io.StringIO()
+        with redirect_stdout(draft_output):
+            battle_action(_draft_state(
+                [
+                    {"card_id": "vgc-pelipper", "species": "Pelipper"},
+                    {"card_id": "vgc-archaludon", "species": "Archaludon"},
+                ],
+                [],
+            ))
+        draft_text = draft_output.getvalue()
+        self.assertIn("Archaludon + Pelipper", draft_text)
+        self.assertIn("200 games", draft_text)
+        self.assertIn("140-60", draft_text)
+        self.assertIn("win 70.0%", draft_text)
+
+        preview_output = io.StringIO()
+        with redirect_stdout(preview_output):
+            choose_lineup(
+                {
+                    "your_roster": [mon("archaludon", ["steel", "dragon"]), mon("pelipper", ["water", "flying"])],
+                    "opponent_roster": [mon("incineroar", ["fire", "dark"]), mon("amoonguss", ["grass", "poison"])],
+                },
+                {"roster": ["archaludon", "pelipper"]},
+            )
+        preview_text = preview_output.getvalue()
+        self.assertIn("[team preview] our top duos:", preview_text)
+        self.assertIn("Archaludon + Pelipper", preview_text)
+        self.assertIn("Bring:", preview_text)
+        self.assertIn("Lead:", preview_text)
+
+
+def _draft_state(cards: list[dict], owned: list[str]) -> dict:
+    return {
+        "session_id": "game-1",
+        "state_version": 2,
+        "phase": "draft",
+        "current_actor": {"agent_id": "us"},
+        "observation": {
+            "current_seat": "us",
+            "available_cards": cards,
+            "rosters": {"us": [{"species": name} for name in owned]},
+        },
+        "legal_actions": {
+            "actions": [
+                {
+                    "action_id": f"draft_pick:{card['card_id']}",
+                    "input": {"action": {"type": "draft_pick", "card_id": card["card_id"]}},
+                }
+                for card in cards
+            ]
+        },
+    }
 
 
 if __name__ == "__main__":

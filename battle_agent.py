@@ -7,9 +7,9 @@ The platform asks for two structured choices after the draft:
 - Each doubles turn: one action for slot 0 and one for slot 1.
 
 ``battle_action`` turns a ``get_game_state`` payload into the arguments for
-``play_action``. It does not connect to the server and it does not pick draft
-cards. The decision is ordinary Python, so it returns well inside the
-50-second battle clock.
+``play_action``. It does not connect to the server. The draft pick, the Team
+Preview lineup, and each doubles turn are chosen here. The decision is
+ordinary Python, so it returns well inside the draft and battle clocks.
 
 Targets follow the platform legend. ``1`` and ``2`` are the opponent's board
 positions, ``-1`` and ``-2`` are our positions, and ``0`` means the move needs
@@ -22,6 +22,7 @@ is present, an unrevealed move, ability, or item is filled from that prior.
 from __future__ import annotations
 
 import json
+import sys
 from itertools import combinations, product
 from pathlib import Path
 
@@ -481,7 +482,9 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     _, _, group, leads = best
     lead_names = {id(mon) for mon in leads}
     bring = [mon["species"] for mon in leads] + [mon["species"] for mon in group if id(mon) not in lead_names]
-    return {"type": "select_lineup", "bring": bring, "leads": [mon["species"] for mon in leads]}
+    lead_ids = [mon["species"] for mon in leads]
+    _announce_preview([mon["species"] for mon in mons], [foe.get("species") or foe.get("name") or "" for foe in foes], bring, lead_ids)
+    return {"type": "select_lineup", "bring": bring, "leads": lead_ids}
 
 
 def _lineup_score(group: tuple[dict, ...], leads: tuple[dict, ...], foes: list[dict]) -> float:
@@ -501,23 +504,278 @@ def _lineup_score(group: tuple[dict, ...], leads: tuple[dict, ...], foes: list[d
     return score
 
 
-def battle_action(state: dict) -> dict | None:
-    """Build a ``play_action`` call for Team Preview or a doubles turn.
+def usage_score(games: int, win_rate: float | None) -> float:
+    """Rank a species or a pair by sample size and win rate.
 
-    Returns None during the draft, while it is not our decision, and for a
-    singles battle. Those are outside this battle policy.
+    ``games / (1 - (win_rate - 0.1))``. A 10% win rate leaves the denominator
+    at 1, so the score is just the number of games. A perfect record uses 0.1.
+    The denominator is clamped so a bad value cannot divide by zero.
+    """
+    if games <= 0 or win_rate is None:
+        return 0.0
+    rate = max(0.0, min(1.0, float(win_rate)))
+    return games / max(0.05, 1.0 - (rate - 0.1))
+
+
+_DRAFT_PRIOR: dict | None = None
+_DRAFT_PRIOR_LOADED = False
+
+
+def use_draft_prior(data: dict | None) -> None:
+    """Use this pair table instead of ``draft_prior.json``. None turns it off."""
+    global _DRAFT_PRIOR, _DRAFT_PRIOR_LOADED
+    _DRAFT_PRIOR = data
+    _DRAFT_PRIOR_LOADED = True
+
+
+def _draft_prior() -> dict:
+    global _DRAFT_PRIOR, _DRAFT_PRIOR_LOADED
+    if not _DRAFT_PRIOR_LOADED:
+        _DRAFT_PRIOR_LOADED = True
+        path = Path(__file__).with_name("draft_prior.json")
+        if path.exists():
+            _DRAFT_PRIOR = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            _DRAFT_PRIOR = None
+    return _DRAFT_PRIOR or {}
+
+
+def _prior_row(table: str, key: str) -> dict | None:
+    found = (_draft_prior().get(table) or {}).get(key)
+    return found if isinstance(found, dict) else None
+
+
+def _pair_key(left: str, right: str) -> str:
+    return "|".join(sorted((fold_species(left), fold_species(right))))
+
+
+def choose_draft(state: dict) -> dict | None:
+    """Pick the legal card with the highest usage score.
+
+    The score is the card's own record plus one term for every pair it would
+    form with a Pokémon already on our roster. Each term is
+    ``games / (1 - (win_rate - 0.1))`` from ``draft_prior.json``. A card with
+    no record scores 0 and loses to any card that has one.
+    """
+    options = _draft_options(state)
+    if not options:
+        return None
+    owned = _our_drafted_species(state)
+    best_score = None
+    best_key = None
+    best = None
+    for card in options:
+        species = str(card.get("species") or card.get("name") or "")
+        score = _draft_score(species, owned)
+        key = (score, str(card.get("card_id") or ""))
+        if best is None or score > best_score or (score == best_score and key[1] < best_key):
+            best_score = score
+            best_key = key[1]
+            best = card
+    if best is None:
+        return None
+    _announce_draft(state, owned, options, best, float(best_score or 0))
+    return {"type": "draft_pick", "card_id": best["card_id"]}
+
+
+def top_duos(species: list[str], *, limit: int = 8, touching: set[str] | None = None) -> list[dict]:
+    """Highest-scoring recorded pairs among these species.
+
+    ``touching`` limits the list to pairs that include one of those folded names.
+    """
+    unique: list[str] = []
+    seen: set[str] = set()
+    for name in species:
+        key = fold_species(name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        unique.append(str(name))
+    rows = []
+    for left, right in combinations(unique, 2):
+        left_key, right_key = fold_species(left), fold_species(right)
+        if touching is not None and left_key not in touching and right_key not in touching:
+            continue
+        pair = _prior_row("pairs", _pair_key(left, right))
+        if not pair:
+            continue
+        games = int(pair.get("games") or 0)
+        win_rate = pair.get("win_rate")
+        score = usage_score(games, win_rate)
+        if score <= 0:
+            continue
+        left_name = _name_from_pair(left, pair)
+        right_name = _name_from_pair(right, pair)
+        if left_name > right_name:
+            left_name, right_name = right_name, left_name
+        rows.append({
+            "left": left_name,
+            "right": right_name,
+            "games": games,
+            "wins": int(pair.get("wins") or 0),
+            "losses": int(pair.get("losses") or 0),
+            "win_rate": win_rate,
+            "score": score,
+        })
+    rows.sort(key=lambda row: (-row["score"], row["left"], row["right"]))
+    return rows[:limit]
+
+
+def _name_from_pair(species: str, pair: dict) -> str:
+    folded = fold_species(species)
+    for name in pair.get("pokemon") or []:
+        if fold_species(name) == folded:
+            return str(name)
+    return str(species)
+
+
+def _duo_lines(rows: list[dict]) -> list[str]:
+    if not rows:
+        return ["  (no recorded duos)"]
+    lines = []
+    for index, row in enumerate(rows, start=1):
+        rate = row.get("win_rate")
+        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
+        lines.append(
+            f"  {index}. {row['left']} + {row['right']}"
+            f"  score {row['score']:.0f}"
+            f"  {row['games']} games"
+            f"  {row['wins']}-{row['losses']}"
+            f"  win {rate_text}"
+        )
+    return lines
+
+
+def _print_block(lines: list[str]) -> None:
+    sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.flush()
+
+
+def _announce_draft(state: dict, owned: list[str], options: list[dict], chosen: dict, total: float) -> None:
+    observation = state.get("observation") or {}
+    pick = observation.get("pick_number")
+    pool = [str(card.get("species") or card.get("name") or card.get("card_id") or "") for card in options]
+    species = str(chosen.get("species") or chosen.get("name") or chosen.get("card_id") or "")
+    lines = [
+        f"[draft] pick {pick if pick is not None else '?'}  roster: {', '.join(owned) if owned else '(empty)'}",
+        "Top duos still available:",
+        *_duo_lines(top_duos(pool)),
+    ]
+    if owned:
+        lines.append("Top duos with our roster:")
+        lines.extend(_duo_lines(top_duos(pool + owned, touching={fold_species(name) for name in owned})))
+    lines.append(f"Picking {species}  total {total:.0f}")
+    solo = _prior_row("pokemon", fold_species(species))
+    if solo:
+        games = int(solo.get("games") or 0)
+        rate = solo.get("win_rate")
+        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
+        lines.append(f"  own record  score {usage_score(games, rate):.0f}  {games} games  win {rate_text}")
+    for mate in owned:
+        pair = _prior_row("pairs", _pair_key(species, mate))
+        if not pair:
+            continue
+        games = int(pair.get("games") or 0)
+        rate = pair.get("win_rate")
+        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
+        lines.append(
+            f"  with {_name_from_pair(mate, pair)}"
+            f"  score {usage_score(games, rate):.0f}"
+            f"  {games} games"
+            f"  {int(pair.get('wins') or 0)}-{int(pair.get('losses') or 0)}"
+            f"  win {rate_text}"
+        )
+    _print_block(lines)
+
+
+def _announce_preview(our_names: list[str], foe_names: list[str], bring: list[str], leads: list[str]) -> None:
+    _print_block([
+        "[team preview] our top duos:",
+        *_duo_lines(top_duos([name for name in our_names if name])),
+        "Opponent top duos:",
+        *_duo_lines(top_duos([name for name in foe_names if name])),
+        "Bring: " + ", ".join(bring),
+        "Lead: " + " and ".join(leads),
+    ])
+
+
+def _draft_score(species: str, owned: list[str]) -> float:
+    score = 0.0
+    solo = _prior_row("pokemon", fold_species(species))
+    if solo:
+        score += usage_score(int(solo.get("games") or 0), solo.get("win_rate"))
+    for mate in owned:
+        if fold_species(mate) == fold_species(species):
+            continue
+        pair = _prior_row("pairs", _pair_key(species, mate))
+        if pair:
+            score += usage_score(int(pair.get("games") or 0), pair.get("win_rate"))
+    return score
+
+
+def _our_drafted_species(state: dict) -> list[str]:
+    observation = state.get("observation") or {}
+    rosters = observation.get("rosters") or {}
+    actor = state.get("current_actor") or {}
+    seat = actor.get("agent_id") or observation.get("current_seat")
+    roster = rosters.get(seat) if seat else None
+    if not isinstance(roster, list):
+        return []
+    names = []
+    for entry in roster:
+        if isinstance(entry, str):
+            names.append(entry)
+        elif isinstance(entry, dict):
+            name = entry.get("species") or entry.get("name")
+            if name:
+                names.append(str(name))
+    return names
+
+
+def _draft_options(state: dict) -> list[dict]:
+    observation = state.get("observation") or {}
+    allowed: set[str] = set()
+    described: dict[str, dict] = {}
+    for action in (state.get("legal_actions") or {}).get("actions") or []:
+        action_id = str(action.get("action_id") or "")
+        if action_id.startswith("draft_pick:"):
+            allowed.add(action_id.split(":", 1)[1])
+        payload = ((action.get("input") or {}).get("action")) or {}
+        if payload.get("type") == "draft_pick" and payload.get("card_id"):
+            allowed.add(str(payload["card_id"]))
+    for card in observation.get("available_cards") or []:
+        if isinstance(card, str):
+            described[card] = {"card_id": card, "species": card}
+        elif isinstance(card, dict) and card.get("card_id"):
+            described[str(card["card_id"])] = card
+    if allowed:
+        return [described[card_id] for card_id in allowed if card_id in described] or [
+            {"card_id": card_id, "species": card_id} for card_id in sorted(allowed)
+        ]
+    return list(described.values())
+
+
+def battle_action(state: dict) -> dict | None:
+    """Build a ``play_action`` call for a draft pick, Team Preview, or a doubles turn.
+
+    Returns None while it is not our decision, and for a singles battle.
     """
     phase = state.get("phase")
-    if phase not in {"team_preview", "moving"}:
+    if phase not in {"draft", "team_preview", "moving"}:
         return None
     observation = state.get("observation") or {}
     if phase == "moving" and observation.get("is_doubles") is False:
         return None
     legal = (state.get("legal_actions") or {}).get("actions") or []
-    if not legal:
+    if not legal and phase != "draft":
         return None
-    template = ((legal[0].get("input") or {}).get("action")) or {}
-    if template.get("type") == "select_lineup" or phase == "team_preview":
+    template = ((legal[0].get("input") or {}).get("action")) or {} if legal else {}
+    if phase == "draft" or template.get("type") == "draft_pick":
+        action = choose_draft(state)
+        if action is None:
+            return None
+        summary = f"Draft {action['card_id']}."
+    elif template.get("type") == "select_lineup" or phase == "team_preview":
         action = choose_lineup(observation, template)
         summary = "Bring " + ", ".join(action["bring"]) + ". Lead " + " and ".join(action["leads"]) + "."
     elif template.get("type") == "doubles_turn" or observation.get("is_doubles", phase == "moving"):
