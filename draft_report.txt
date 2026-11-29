@@ -1,0 +1,878 @@
+﻿[Gen 9] 4v4 Doubles Draft
+format id: gen94v4doublesdraft
+Parsed 10000 completed games from the 10000 newest public replays (0 skipped).
+Statistics use 7515 games with the most common ruleset. 2485 games with other rules were excluded.
+Games used were uploaded from 2026-03-23 01:46:52 UTC through 2026-11-25 03:32:35 UTC.
+Earliest replay: gen94v4doublesdraft-2565106456. Latest replay: gen94v4doublesdraft-2719071727.
+1664 distinct players, 15030 team previews, 7273 games marked as part of a best-of-3.
+Registered squad size: 6 on 15010 of 15030 squads. Brought into the battle: 4 on 15016 of 15016 squads.
+
+Rules used for every number below:
+  Tera Type Preview: Tera Types are shown at Team Preview
+  Endless Battle Clause: Forcing endless battles is banned
+  HP Percentage Mod: HP is shown in percentages
+  Item Clause: Limit 1 of each item
+  This ruleset is 7515 of 10000 parsed games.
+  Excluded 1504 games (missing Tera Type Preview: Tera Types are shown at Team Preview).
+  Excluded 517 games (adds Terastal Clause: You cannot Terastallize; missing Tera Type Preview: Tera Types are shown at Team Preview).
+  Excluded 184 games (adds OHKO Clause: OHKO moves are banned).
+
+Public replays are voluntary uploads of unrated challenge battles. A best-of-3 is stored
+as one replay per game. usage is the share of team previews that registered the Pokemon.
+team win rate counts the whole registered squad, including Pokemon that never switched
+in. Forfeits count as wins for the named winner. Moves, items, and abilities are
+recorded only when the log reveals them. Tera types are taken from team preview when the
+battle shows them. Speed figures are level-50 benchmarks with 31 IVs, not the spreads
+used in the games. Counts, win rates, sheets, and counterplay use only games with the
+most common ruleset. The match range is the upload time Pokemon Showdown stored on each
+replay used. Snake-draft pick order is not in the replay. Player sheets are the species
+each player registered. A counterplay record is this side's wins and losses when the
+opponent's squad contained that Pokemon or was that exact squad.
+
+Draft pool
+----------
+Pokemon Showdown replays do not include the snake draft. There is no public feed of
+which species were still available at each pick, or the order they were taken. The
+observed pool is every species that was registered at team preview. A player sheet is
+every species that player registered across their games.
+
+Legal ceiling: 860 species and formes (733 base species) can be named on a Gen 9 team preview.
+Gen 9 Pokedex entries from play.pokemonshowdown.com, excluding Past, CAP, Future,
+Custom, LGPE, and battle-only formes such as Megas.
+Observed in these games: 826 species, 688 of them inside that legal list.
+Registered names outside that legal list: Abra, Aegislash, Aerodactyl, Aggron, Alakazam, Alcremie-Caramel-Swirl, Alcremie-Lemon-Cream, Alcremie-Matcha-Cream, Alcremie-Mint-Cream, Alcremie-Rainbow-Swirl, Alcremie-Ruby-Cream, Alcremie-Ruby-Swirl...
+
+Counts are species that carry the type. A dual-type species counts twice.
+Type      Seen  Legal
+--------  ----  -----
+Normal      85     87
+Fire        69     76
+Water      109    123
+Electric    70     78
+Grass       89    113
+Ice         46     45
+Fighting    71     68
+Poison      63     67
+Ground      61     66
+Flying      94     92
+Psychic     90     90
+Bug         44     49
+Rock        52     50
+Ghost       70     64
+Dragon      64     71
+Dark        65     68
+Steel       62     54
+Fairy       67     52
+Unknown     22      0
+
+Species that were registered
+----------------------------
+Grouped by primary type. Names here are the species at or above 1% usage. The counts above still include every species that was registered.
+
+Normal (12)
+  Ditto, Farigiraf, Maushold, Maushold-Four, Oranguru, Porygon2, Regigigas, Slaking,
+  Smeargle, Snorlax, Wyrdeer, Zoroark-Hisui
+
+Fire (19)
+  Arcanine, Arcanine-Hisui, Armarouge, Blaziken, Ceruledge, Charizard, Cinderace,
+  Gouging Fire, Heatran, Incineroar, Infernape, Magmar, Magmortar, Ninetales,
+  Skeledirge, Talonflame, Torkoal, Torracat, Typhlosion-Hisui
+
+Water (19)
+  Araquanid, Azumarill, Basculegion, Blastoise, Dondozo, Empoleon, Gastrodon, Gyarados,
+  Inteleon, Kingdra, Milotic, Palafin, Pelipper, Politoed, Primarina, Slowking, Suicune,
+  Swampert, Walking Wake
+
+Electric (13)
+  Electabuzz, Electivire, Jolteon, Kilowattrel, Pawmot, Raging Bolt, Raichu, Rotom-Heat,
+  Rotom-Wash, Sandy Shocks, Thundurus, Toxtricity, Zapdos
+
+Grass (18)
+  Amoonguss, Brute Bonnet, Foongus, Hydrapple, Jumpluff, Lilligant-Hisui, Meowscarada,
+  Ogerpon, Ogerpon-Cornerstone, Ogerpon-Hearthflame, Ogerpon-Wellspring, Rillaboom,
+  Serperior, Sinistcha, Thwackey, Tsareena, Venusaur, Whimsicott
+
+Ice (4)
+  Articuno, Iron Bundle, Mamoswine, Ninetales-Alola
+
+Fighting (14)
+  Annihilape, Conkeldurr, Hariyama, Hawlucha, Hitmontop, Iron Hands, Mienshao, Riolu,
+  Sneasler, Tauros-Paldea-Aqua, Tauros-Paldea-Blaze, Urshifu, Urshifu-Rapid-Strike,
+  Zapdos-Galar
+
+Poison (10)
+  Clodsire, Grafaiai, Muk-Alola, Munkidori, Okidogi, Slowking-Galar, Toxapex, Toxicroak,
+  Weezing, Weezing-Galar
+
+Ground (11)
+  Excadrill, Gliscor, Great Tusk, Krookodile, Landorus, Landorus-Therian, Mudsdale,
+  Rhyperior, Toedscruel, Ursaluna, Ursaluna-Bloodmoon
+
+Flying (4)
+  Corviknight, Flamigo, Noivern, Tornadus
+
+Psychic (9)
+  Cresselia, Espathra, Gallade, Gardevoir, Gothitelle, Hatterene, Indeedee, Indeedee-F,
+  Meowstic
+
+Bug (6)
+  Illumise, Ribombee, Scizor, Venonat, Volbeat, Volcarona
+
+Rock (3)
+  Garganacl, Glimmora, Tyranitar
+
+Ghost (7)
+  Chandelure, Drifblim, Flutter Mane, Gengar, Mimikyu, Spectrier, Trevenant
+
+Dragon (9)
+  Baxcalibur, Dragapult, Dragonite, Garchomp, Kommo-o, Regidrago, Roaring Moon,
+  Salamence, Tatsugiri
+
+Dark (16)
+  Bisharp, Chi-Yu, Chien-Pao, Grimmsnarl, Hydreigon, Iron Jugulis, Kingambit,
+  Moltres-Galar, Murkrow, Overqwil, Sableye, Scrafty, Scraggy, Sneasel, Ting-Lu, Weavile
+
+Steel (10)
+  Archaludon, Bronzong, Duraludon, Gholdengo, Goodra-Hisui, Iron Crown, Klefki,
+  Metagross, Orthworm, Perrserker
+
+Fairy (9)
+  Clefable, Clefairy, Comfey, Enamorus, Enamorus-Therian, Iron Valiant, Scream Tail,
+  Sylveon, Tinkaton
+
+Player sheets
+-------------
+Species each player registered at team preview, with how many of that player's games included it. Pick order is unknown. Showing players with at least 4 games.
+
+shadoweh  (88 games, 44 species)
+  Moltres-Galar 27, Iron Leaves 26, Suicune 26, Jolteon 25, Ninetales-Alola 24, Bisharp
+  20, Gastrodon 18, Magmortar 18, Persian-Alola 18, Cresselia 18, Vanilluxe 17,
+  Braviary-Hisui 15, Krookodile 15, Infernape 14, Escavalier 14, Polteageist 13,
+  Sandslash-Alola 12, Blaziken 12, Shiftry 12, Gengar 12, Glaceon 12, Clefairy 12,
+  Drednaw 12, Granbull 11, Slowking-Galar 9, Crobat 9, Excadrill 9, Slowking 9, Vikavolt
+  9, Munkidori 9, Salamence 8, Regirock 7, Gurdurr 6, Pachirisu 6, Rampardos 6,
+  Corviknight 6, Hippowdon 6, Tauros-Paldea-Combat 5, Wartortle 5, Fletchinder 4,
+  Bellibolt 4, Beartic 3, Scrafty 3, Nidoqueen 2
+
+rain_hits  (76 games, 51 species)
+  Farigiraf 36, Iron Hands 30, Ceruledge 25, Ursaluna-Bloodmoon 23, Terapagos 19, Iron
+  Crown 17, Landorus 15, Scizor 13, Ogerpon-Hearthflame 11, Rillaboom 11, Enamorus 11,
+  Deoxys-Defense 11, Pawmot 11, Empoleon 11, Torkoal 11, Walking Wake 11, Suicune 9,
+  Ogerpon-Wellspring 9, Entei 9, Dragapult 9, Tornadus-Therian 9, Lilligant-Hisui 9,
+  Gastrodon 9, Scovillain 8, Urshifu 8, Toxicroak 7, Ursaluna 7, Brute Bonnet 7,
+  Slowking-Galar 6, Incineroar 6, Ditto 5, Slither Wing 5, Hatterene 5, Smeargle 5,
+  Politoed 5, Kingdra 5, Archaludon 5, Florges 4, Indeedee-F 4, Flutter Mane 4,
+  Baxcalibur 4, Kingambit 4, Moltres-Galar 4, Vikavolt 3, Garchomp 3, Gothitelle 3,
+  Muk-Alola 2, Comfey 2, Murkrow 2, Thwackey 2, Raging Bolt 2
+
+Happymeal73  (68 games, 65 species)
+  Murkrow 19, Pawmot 17, Chi-Yu 15, Suicune 15, Milotic 14, Krookodile 14, Primarina 14,
+  Serperior 14, Tsareena 12, Miraidon 11, Calyrex-Shadow 11, Zacian 11, Stonjourner 11,
+  Zapdos 11, Rillaboom 11, Talonflame 11, Chandelure 11, Slowbro-Galar 10, Garchomp 8,
+  Annihilape 8, Landorus-Therian 7, Weezing-Galar 7, Ho-Oh 6, Urshifu-Rapid-Strike 6,
+  Grafaiai 6, Zamazenta-Crowned 5, Entei 5, Sandy Shocks 5, Maushold-Four 5, Arbok 5,
+  Bellibolt 5, Orthworm 5, Spectrier 5, Thundurus 4, Great Tusk 4, Morpeko 4, Okidogi 4,
+  Ogerpon-Hearthflame 4, Landorus 4, Illumise 4, Quaquaval 3, Granbull 3, Maushold 3,
+  Ariados 3, Ogerpon-Cornerstone 3, Venusaur 3, Heatran 3, Lokix 3, Tornadus 3,
+  Chien-Pao 3, Grimmsnarl 3, Hariyama 2, Wyrdeer 2, Ribombee 2, Iron Bundle 2,
+  Corviknight 2, Scream Tail 2, Iron Hands 2, Volbeat 2, Ting-Lu 2, Pecharunt 2,
+  Politoed 2, Cinderace 2, Oranguru 2, Urshifu 1
+
+Realphoenixking  (65 games, 49 species)
+  Thundurus 21, Slowking 21, Cufant 20, Excadrill 19, Conkeldurr 18, Cyndaquil 17,
+  Ursaluna-Bloodmoon 16, Spoink 15, Frillish 15, Drifloon 14, Grookey 14, Togepi 13,
+  Gigalith 13, Makuhita 12, Eelektross 11, Maushold 9, Oranguru 9, Zoroark-Hisui 9,
+  Tangrowth 8, Typhlosion 8, Staraptor 7, Swirlix 7, Meloetta 6, Smeargle 5, Sandile 5,
+  Articuno 5, Bronzong 5, Thwackey 5, Latios 5, Chi-Yu 5, Farigiraf 4, Moltres-Galar 4,
+  Comfey 4, Rhyperior 4, Sandslash-Alola 4, Blaziken 4, Raichu 4, Revavroom 3,
+  Fletchling 2, Squawkabilly 2, Maushold-Four 2, Sharpedo 2, Rillaboom 2, Heatran 2,
+  Urshifu-Rapid-Strike 2, Mesprit 2, Murkrow 2, Landorus 2, Landorus-Therian 2
+
+QueerCrocodile  (54 games, 49 species)
+  Lunala 22, Amoonguss 22, Scream Tail 22, Heatran 20, Flamigo 16, Typhlosion-Hisui 16,
+  Indeedee-F 13, Zekrom 13, Indeedee 11, Drifblim 11, Golem-Alola 8, Regidrago 8,
+  Thundurus 8, Spectrier 8, Empoleon 6, Sneasler 6, Cetitan 5, Decidueye-Hisui 5,
+  Urshifu 5, Whimsicott 5, Scizor 5, Espeon 5, Ogerpon-Cornerstone 5, Gouging Fire 5,
+  Zapdos-Galar 5, Raichu 5, Ting-Lu 5, Iron Thorns 4, Slowbro-Galar 4, Basculegion 4,
+  Chi-Yu 3, Regieleki 3, Iron Leaves 3, Okidogi 3, Ribombee 3, Pachirisu 3, Clefairy 3,
+  Toxtricity 3, Porygon2 3, Scraggy 2, Toxapex 2, Vivillon-Elegant 2, Dragonite 2,
+  Pawmot 2, Vivillon 2, Charizard 2, Dipplin 2, Serperior 2, Enamorus-Therian 2
+
+xXBMillsXx7  (49 games, 53 species)
+  Misdreavus 13, Scraggy 13, Cubone 13, Tyranitar 12, Zapdos 12, Typhlosion-Hisui 11,
+  Grafaiai 11, Comfey 11, Sandslash 10, Hitmontop 9, Milotic 9, Reuniclus 9, Blastoise
+  8, Spritzee 8, Scorbunny 7, Ducklett 7, Tangela 6, Shroomish 6, Magnemite 6, Maushold
+  6, Basculin-White-Striped 6, Raichu 6, Hydreigon 6, Espathra 6, Flutter Mane 5,
+  Moltres-Galar 5, Lilligant-Hisui 5, Arcanine 4, Lycanroc-Midnight 4, Revavroom 4,
+  Torterra 4, Scizor 3, Rolycoly 3, Maushold-Four 3, Urshifu-Rapid-Strike 3, Klefki 3,
+  Persian-Alola 3, Rotom-Heat 3, Chesnaught 3, Chi-Yu 2, Ogerpon-Cornerstone 2,
+  Mamoswine 2, Rotom-Fan 2, Raging Bolt 2, Rillaboom 2, Sneasler 2, Basculegion 2,
+  Magmar 2, Mabosstiff 2, Stantler 2, Buizel 2, Krokorok 2, Flamigo 2
+
+kettlekern  (48 games, 23 species)
+  Goodra-Hisui 23, Azelf 23, Slither Wing 23, Pecharunt 21, Tinkaton 20, Trevenant 18,
+  Flygon 17, Quagsire 12, Electivire 12, Suicune 12, Rotom-Wash 11, Foongus 11,
+  Sneasel-Hisui 10, Cinccino 10, Rotom-Frost 10, Arcanine 10, Mismagius 9, Skarmory 9,
+  Corviknight 8, Shaymin 8, Alomomola 6, Komala 3, Coalossal 2
+
+Aloevm  (48 games, 39 species)
+  Indeedee-F 21, Deoxys-Attack 16, Cottonee 15, Porygon 15, Victini 14, Iron Boulder 13,
+  Buneary 13, Terrakion 12, Whimsicott 12, Meowstic 11, Chinchou 11, Growlithe 11,
+  Porygon2 10, Makuhita 10, Tapu Lele 7, Jolteon 7, Staraptor 7, Jirachi 6, Torkoal 6,
+  Lilligant 6, Venonat 6, Iron Crown 5, Illumise 5, Weavile 5, Wimpod 5, Meditite 4,
+  Noibat 4, Rotom-Heat 3, Tentacruel 3, Scatterbug 3, Articuno-Galar 3, Clamperl 3,
+  Medicham 3, Espathra 3, Regidrago 2, Hitmonlee 2, Swoobat 2, Girafarig 2, Duosion 2
+
+Bugsileus  (46 games, 18 species)
+  Regidrago 28, Sneasel 26, Cryogonal 21, Jumpluff 21, Slowbro 20, Glimmora 19, Noivern
+  18, Medicham 16, Tauros-Paldea-Blaze 16, Basculegion-F 14, Toxtricity 13, Empoleon 12,
+  Bisharp 11, Mienshao 11, Rhydon 10, Volcarona 9, Sceptile 8, Toxtricity-Low-Key 3
+
+JumpstarNS  (45 games, 9 species)
+  Araquanid 45, Ursaluna-Bloodmoon 45, Iron Hands 45, Farigiraf 40, Magmar 30,
+  Talonflame 28, Weavile 26, Perrserker 9, Brambleghast 2
+
+leaf milk  (44 games, 48 species)
+  Chansey 14, Iron Treads 14, Shaymin-Sky 11, Flutter Mane 10, Roaring Moon 10, Torkoal
+  10, Cinderace 9, Murkrow 9, Espathra 8, Avalugg 8, Garganacl 8, Lilligant-Hisui 8,
+  Sableye 8, Lycanroc-Dusk 7, Gothitelle 7, Sylveon 7, Urshifu-Rapid-Strike 6,
+  Landorus-Therian 6, Dragonite 6, Meowscarada 5, Glimmora 5, Quaquaval 5, Fezandipiti
+  5, Okidogi 5, Gastrodon 5, Basculegion-F 5, Florges 4, Basculegion 4, Pikachu 3,
+  Gardevoir 3, Clodsire 3, Moltres 3, Pikachu-Alola 3, Pikachu-Hoenn 3, Politoed 3,
+  Lycanroc-Midnight 3, Pikachu-Sinnoh 3, Mightyena 3, Whimsicott 3, Coalossal 3,
+  Terrakion 3, Primarina 3, Farigiraf 3, Articuno 2, Raichu 2, Spectrier 2, Yanma 2,
+  Urshifu 2
+
+Nardyvig  (43 games, 27 species)
+  Grimmsnarl 21, Krookodile 18, Mienshao 17, Duraludon 15, Suicune 15, Tornadus 13,
+  Volcarona 13, Foongus 12, Corviknight 10, Aerodactyl 10, Landorus 10, Arcanine-Hisui
+  9, Farigiraf 9, Iron Hands 9, Goodra-Hisui 9, Zapdos-Galar 8, Enamorus 8, Moltres 8,
+  Noivern 7, Gligar 6, Pachirisu 6, Altaria 6, Salamence 5, Dragonite 5, Oricorio-Sensu
+  4, Oricorio-Pom-Pom 3, Regirock 2
+
+cardinals29  (41 games, 19 species)
+  Noivern 23, Gliscor 20, Pikachu 19, Sylveon 18, Raging Bolt 18, Farigiraf 18,
+  Decidueye 17, Keldeo 17, Ogerpon 15, Talonflame 15, Arbok 14, Blastoise 14, Conkeldurr
+  13, Scraggy 7, Keldeo-Resolute 6, Bastiodon 5, Cleffa 3, Zweilous 2, Dunsparce 2
+
+ArticRecon12  (41 games, 31 species)
+  Sinistcha 15, Ting-Lu 15, Enamorus-Therian 15, Nidoking 14, Brute Bonnet 12, Blaziken
+  11, Togetic 11, Murkrow 10, Latios 10, Pachirisu 10, Spiritomb 9, Ambipom 9, Bisharp
+  8, Garganacl 8, Slowking-Galar 8, Overqwil 8, Chi-Yu 7, Hydreigon 7, Gyarados 7,
+  Chien-Pao 7, Archeops 7, Scraggy 6, Vaporeon 5, Darmanitan 5, Porygon-Z 5, Perrserker
+  4, Stantler 4, Cryogonal 3, Virizion 2, Crawdaunt 2, Hitmonlee 2
+
+DoomCow33  (39 games, 15 species)
+  Whimsicott 39, Gengar 19, Gothitelle 19, Scrafty 19, Naclstack 19, Toedscruel 18,
+  Weezing 18, Raichu-Alola 16, Quaquaval 14, Pincurchin 12, Typhlosion-Hisui 12,
+  Hawlucha 10, Crawdaunt 8, Slaking 6, Typhlosion 5
+
+Dj8ninja  (39 games, 31 species)
+  Tornadus 16, Urshifu-Rapid-Strike 13, Landorus-Therian 13, Flutter Mane 12, Indeedee
+  12, Gardevoir 12, Iron Moth 11, Urshifu 11, Whimsicott 11, Clefairy 10, Chi-Yu 10,
+  Bisharp 9, Dragapult 9, Gholdengo 8, Sylveon 8, Gyarados 7, Ambipom 7, Snorlax 7,
+  Electrode 6, Maushold-Four 6, Iron Leaves 5, Kingdra 5, Latios 5, Foongus 3, Torracat
+  3, Maushold 3, Annihilape 3, Dragonite 3, Reuniclus 2, Metagross 2, Perrserker 2
+
+oohboi321  (38 games, 19 species)
+  Ogerpon-Hearthflame 24, Comfey 21, Meowstic 19, Rhyperior 17, Metagross 15, Ursaluna
+  14, Ogerpon-Cornerstone 14, Grimmsnarl 14, Rotom-Wash 14, Gouging Fire 12, Gloom 11,
+  Thwackey 10, Hawlucha 8, Ceruledge 8, Scraggy 8, Articuno-Galar 7, Bruxish 5,
+  Thundurus 5, Annihilape 2
+
+BraeJay  (37 games, 17 species)
+  Sableye 25, Arcanine-Hisui 19, Moltres-Galar 19, Lapras 19, Okidogi 19, Glimmora 18,
+  Kommo-o 16, Duraludon 16, Tsareena 15, Ambipom 10, Moltres 9, Dachsbun 8, Espeon 8,
+  Grumpig 6, Floatzel 6, Ribombee 5, Orthworm 4
+
+vanguard1404  (37 games, 20 species)
+  Buzzwole 19, Illumise 19, Volcarona 17, Pheromosa 17, Genesect 16, Rabsca 14, Skrelp
+  14, Sentret 12, Solosis 12, Trapinch 12, Araquanid 11, Krabby 11, Munchlax 9, Finneon
+  9, Spritzee 7, Ekans 6, Crustle 5, Vikavolt 4, Parasect 4, Flabe╠übe╠ü-Blue 4
+
+LoMa_Louis  (35 games, 25 species)
+  Hariyama 17, Roaring Moon 16, Sneasler 16, Jumpluff 15, Kyurem 15, Landorus-Therian
+  14, Camerupt 14, Bruxish 14, Flutter Mane 13, Clawitzer 10, Foongus 9, Ninetales 8,
+  Urshifu 8, Shaymin 7, Urshifu-Rapid-Strike 5, Slowpoke 5, Cottonee 5, Torracat 5,
+  Murkrow 2, Chien-Pao 2, Entei 2, Volbeat 2, Hitmontop 2, Regidrago 2, Zoroark-Hisui 2
+
+D Hazey  (35 games, 18 species)
+  Kilowattrel 21, Meowstic 19, Pelipper 18, Overqwil 18, Araquanid 18, Kingdra 14,
+  Goodra-Hisui 14, Torracat 14, Murkrow 12, Azumarill 12, Drifblim 10, Gurdurr 8,
+  Perrserker 8, Passimian 8, Galvantula 6, Muk-Alola 4, Bellossom 4, Hattrem 2
+
+rafaelo6767  (35 games, 30 species)
+  Weezing-Galar 25, Wartortle 21, Silvally 14, Regigigas 14, Wyrdeer 12, Iron Hands 12,
+  Illumise 11, Simisear 10, Zapdos 10, Heatran 10, SirfetchΓÇÖd 9, Bronzong 7, Garchomp 7,
+  Toedscruel 7, Weezing 4, Sneasel 4, Slaking 4, Boltund 3, Staraptor 3, Cursola 3,
+  Archeops 2, Slowbro-Galar 2, Parasect 2, Golisopod 2, Flareon 2, Milotic 2, Electabuzz
+  2, Exeggutor-Alola 2, Slowpoke 2, Skarmory 2
+
+sdfgg  (35 games, 36 species)
+  Clefable 16, Dragapult 14, Regieleki 12, Malamar 11, Garchomp 10, Polteageist 9,
+  Heatran 7, Alcremie 7, Armarouge 7, Fletchinder 7, Typhlosion-Hisui 7, Torkoal 7,
+  Meowscarada 7, Sandy Shocks 6, Landorus-Therian 6, Runerigus 6, Trapinch 6, Iron Hands
+  6, Tyranitar 6, Alcremie-Rainbow-Swirl 6, Okidogi 5, Hatterene 5, Porygon2 5, Sneasel
+  4, Scrafty 4, Tinkaton 4, Ting-Lu 2, Zygarde-10% 2, Excadrill 2, Claydol 2, Gastrodon
+  2, Lapras 2, Bastiodon 2, Murkrow 2, Duosion 2, Hattrem 2
+
+lexicuhl  (34 games, 29 species)
+  Whimsicott 24, Dondozo 16, Ting-Lu 15, Chien-Pao 12, Gouging Fire 12, Pecharunt 10,
+  Chi-Yu 9, Torkoal 9, Elekid 9, Ribombee 7, Araquanid 7, Kleavor 7, Cresselia 6,
+  Dragonite 6, Rabsca 5, Venonat 5, Slither Wing 5, Tatsugiri-Droopy 5, Orthworm 5, Iron
+  Moth 4, Tauros-Paldea-Aqua 3, Raging Bolt 3, Slowking-Galar 3, Alcremie-Mint-Cream 3,
+  Iron Jugulis 3, Tatsugiri 3, Scraggy 3, Tatsugiri-Stretchy 3, Volcarona 2
+
+jujimon  (34 games, 11 species)
+  Primarina 34, Ursaluna-Bloodmoon 31, Gholdengo 30, Hitmontop 29, Roaring Moon 26,
+  Klefki 24, Lycanroc-Dusk 16, Vivillon 7, Vivillon-Tundra 3, Vivillon-Ocean 2,
+  Vivillon-Fancy 2
+
+1111 more players with at least 4 games are included in the JSON.
+
+Most registered Pokemon
+-----------------------
+Ranked by how many different players put the Pokemon on a squad, then by games. Pokemon under 1% usage are left out.
+ #  Pokemon             Players  Games  Usage      W-L   Win%  Top tera    Types
+--  ------------------  -------  -----  -----  -------  -----  ----------  ---------------
+ 1  Archaludon              142    847   5.6%  427-420  50.4%  Fairy 15%   Steel/Dragon
+ 2  Ursaluna-Bloodmoon      127    981   6.5%  528-453  53.8%  Normal 42%  Ground/Normal
+ 3  Incineroar              127    801   5.3%  377-424  47.1%  Ghost 26%   Fire/Dark
+ 4  Pelipper                126    791   5.3%  393-398  49.7%  Ground 31%  Water/Flying
+ 5  Gholdengo               122    793   5.3%  403-390  50.8%  Steel 35%   Steel/Ghost
+ 6  Whimsicott              119    846   5.6%  413-433  48.8%  Steel 19%   Grass/Fairy
+ 7  Torkoal                 118    778   5.2%  376-402  48.3%  Fire 59%    Fire
+ 8  Rillaboom               118    754   5.0%  370-384  49.1%  Grass 26%   Grass
+ 9  Indeedee-F              116    779   5.2%  416-363  53.4%  Fairy 37%   Psychic/Normal
+10  Urshifu                 116    541   3.6%  283-258  52.3%  Dark 36%    Fighting/Dark
+11  Ursaluna                115    803   5.3%  452-351  56.3%  Normal 24%  Ground/Normal
+12  Murkrow                 108    621   4.1%  328-293  52.8%  Ghost 35%   Dark/Flying
+13  Farigiraf               107    747   5.0%  390-357  52.2%  Fairy 39%   Normal/Psychic
+14  Volcarona               105    636   4.2%  332-304  52.2%  Water 23%   Bug/Fire
+15  Primarina               104    788   5.2%  398-390  50.5%  Water 22%   Water/Fairy
+16  Sneasler                104    664   4.4%  366-298  55.1%  Dark 21%    Fighting/Poison
+17  Ninetales-Alola         103    694   4.6%  349-345  50.3%  Ice 20%     Ice/Fairy
+18  Amoonguss               103    589   3.9%  265-324  45.0%  Water 43%   Grass/Poison
+19  Dragonite               102    698   4.6%  391-307  56.0%  Normal 46%  Dragon/Flying
+20  Raging Bolt              98    634   4.2%  320-314  50.5%  Fairy 36%   Electric/Dragon
+21  Flutter Mane             96    624   4.2%  337-287  54.0%  Fairy 47%   Ghost/Fairy
+22  Annihilape               95    620   4.1%  308-312  49.7%  Fire 15%    Fighting/Ghost
+23  Hitmontop                95    573   3.8%  292-281  51.0%  Steel 27%   Fighting
+24  Sinistcha                94    627   4.2%  354-273  56.5%  Water 27%   Grass/Ghost
+25  Basculegion              94    571   3.8%  300-271  52.5%  Water 47%   Water/Ghost
+
+Steadiest squad win rates
+-------------------------
+Pokemon on at least 8 decided games and 4 players, with at least 1% usage. Sorted by the lower bound of a 95% Wilson interval, so a short winning streak stays behind a larger sample.
+ #  Pokemon              Players  Games  Usage      W-L   Win%  Wilson low
+--  -------------------  -------  -----  -----  -------  -----  ----------
+ 1  Typhlosion-Hisui          72    447   3.0%  261-186  58.4%       53.8%
+ 2  Wyrdeer                   42    204   1.4%   123-81  60.3%       53.4%
+ 3  Ursaluna                 115    803   5.3%  452-351  56.3%       52.8%
+ 4  Sinistcha                 94    627   4.2%  354-273  56.5%       52.6%
+ 5  Mudsdale                  38    240   1.6%   141-99  58.8%       52.4%
+ 6  Dragonite                102    698   4.6%  391-307  56.0%       52.3%
+ 7  Orthworm                  47    229   1.5%   134-95  58.5%       52.0%
+ 8  Slowking                  29    192   1.3%   113-79  58.9%       51.8%
+ 9  Muk-Alola                 33    167   1.1%    99-68  59.3%       51.7%
+10  Sneasler                 104    664   4.4%  366-298  55.1%       51.3%
+11  Iron Hands                89    612   4.1%  337-275  55.1%       51.1%
+12  Kommo-o                   38    240   1.6%  137-103  57.1%       50.8%
+13  Ursaluna-Bloodmoon       127    981   6.5%  528-453  53.8%       50.7%
+14  Ogerpon-Cornerstone       63    424   2.8%  235-189  55.4%       50.7%
+15  Ogerpon-Wellspring        86    587   3.9%  318-269  54.2%       50.1%
+16  Flutter Mane              96    624   4.2%  337-287  54.0%       50.1%
+17  Scraggy                   53    268   1.8%  150-118  56.0%       50.0%
+18  Indeedee-F               116    779   5.2%  416-363  53.4%       49.9%
+19  Chien-Pao                 81    592   3.9%  318-274  53.7%       49.7%
+20  Moltres-Galar             40    272   1.8%  151-121  55.5%       49.6%
+21  Heatran                   72    392   2.6%  213-179  54.3%       49.4%
+22  Gastrodon                 58    300   2.0%  165-135  55.0%       49.3%
+23  Enamorus                  24    167   1.1%    95-72  56.9%       49.3%
+24  Zoroark-Hisui             71    391   2.6%  212-179  54.2%       49.3%
+25  Drifblim                  35    217   1.4%   121-96  55.8%       49.1%
+
+Squads that showed up more than once
+------------------------------------
+A squad is the exact set of Pokemon registered at team preview, ignoring order. Listed after 8 decided games. Pokemon under 1% usage are left out.
+Players  Games   W-L   Win%  Squad
+-------  -----  ----  -----  ------------------------------------------------------------------------------------
+      4     16   9-7  56.2%  Lilligant-Hisui, Raging Bolt, Torkoal, Torracat, Urshifu, Walking Wake
+      3      9   5-4  55.6%  Charizard, Incineroar, Jumpluff, Ninetales, Porygon2, Ursaluna
+      2     16   7-9  43.8%  Azumarill, Baxcalibur, Noivern, Rillaboom, Sneasler, Typhlosion-Hisui
+      2     15   6-9  40.0%  Araquanid, Farigiraf, Iron Hands, Talonflame, Ursaluna-Bloodmoon, Weavile
+      2     14   7-7  50.0%  Azumarill, Farigiraf, Gyarados, Pelipper, Porygon2, Ursaluna-Bloodmoon
+      2     14   5-9  35.7%  Arcanine-Hisui, Enamorus, Goodra-Hisui, Meowstic, Milotic, Ogerpon-Wellspring
+      2     13   9-4  69.2%  Azumarill, Indeedee-F, Iron Crown, Kommo-o, Ogerpon-Cornerstone, Tauros-Paldea-Blaze
+      2      9   8-1  88.9%  Amoonguss, Araquanid, Flutter Mane, Incineroar, Sandy Shocks, Zapdos-Galar
+      2      9   6-3  66.7%  Dondozo, Garchomp, Murkrow, Orthworm, Tatsugiri, Toxicroak
+      2      8   6-2  75.0%  Amoonguss, Great Tusk, Overqwil, Pelipper, Raging Bolt, Smeargle
+      2      8   6-2  75.0%  Annihilape, Muk-Alola, Toxtricity, Ursaluna, Whimsicott, Zoroark-Hisui
+      2      8   6-2  75.0%  Blastoise, Farigiraf, Landorus, Murkrow, Ogerpon-Hearthflame, Sylveon
+      1     16   9-7  56.2%  Corviknight, Dragapult, Gallade, Noivern, Primarina, Sneasler
+      1     15  10-5  66.7%  Farigiraf, Kingambit, Murkrow, Salamence, Scrafty, Ursaluna-Bloodmoon
+      1     15  10-5  66.7%  Gholdengo, Ninetales-Alola, Noivern, Scrafty, Sinistcha, Ursaluna
+      1     15  5-10  33.3%  Archaludon, Basculegion, Clodsire, Incineroar, Pelipper, Whimsicott
+      1     14  10-4  71.4%  Chandelure, Iron Valiant, Moltres-Galar, Ogerpon-Wellspring, Orthworm, Raging Bolt
+      1     14   9-5  64.3%  Amoonguss, Chien-Pao, Gouging Fire, Kingambit, Ogerpon-Cornerstone, Volcarona
+      1     14   9-5  64.3%  Basculegion, Chien-Pao, Moltres-Galar, Porygon2, Sneasler, Ting-Lu
+      1     14   9-5  64.3%  Gholdengo, Hitmontop, Klefki, Primarina, Roaring Moon, Ursaluna-Bloodmoon
+      1     13   8-5  61.5%  Chandelure, Gouging Fire, Scrafty, Scream Tail, Tornadus, Venusaur
+      1     13  2-11  15.4%  Gengar, Hawlucha, Rillaboom, Salamence, Sinistcha, Snorlax
+      1     12   9-3  75.0%  Cinderace, Indeedee-F, Kingambit, Murkrow, Sylveon, Ursaluna-Bloodmoon
+      1     12   8-4  66.7%  Amoonguss, Archaludon, Basculegion, Pawmot, Pelipper, Scizor
+      1     12   8-4  66.7%  Gallade, Milotic, Rillaboom, Salamence, Sneasler, Volcarona
+
+Pokemon that share a squad
+--------------------------
+Pairs are ranked by distinct players. Win% is how often that side won the game. A pair needs 8 decided games. Pokemon under 1% usage are left out.
+Players  Games      W-L   Win%  Pair
+-------  -----  -------  -----  ------------------------------
+     78    470  247-223  52.6%  Archaludon + Pelipper
+     60    335  174-161  51.9%  Dondozo + Tatsugiri
+     46    262  147-115  56.1%  Archaludon + Basculegion
+     43    239  109-130  45.6%  Lilligant-Hisui + Torkoal
+     40    258  136-122  52.7%  Basculegion + Pelipper
+     32    215   118-97  54.9%  Indeedee-F + Iron Crown
+     29    188    98-90  52.1%  Excadrill + Tyranitar
+     27    144    68-76  47.2%  Torkoal + Walking Wake
+     27    138    61-77  44.2%  Archaludon + Politoed
+     26    108    50-58  46.3%  Annihilape + Maushold
+     25    199   100-99  50.3%  Farigiraf + Ursaluna-Bloodmoon
+     25    170    93-77  54.7%  Chien-Pao + Dragonite
+     24    172    82-90  47.7%  Garchomp + Tyranitar
+     24    152    84-68  55.3%  Hatterene + Indeedee-F
+     23    109    60-49  55.0%  Annihilape + Maushold-Four
+     22    143    69-74  48.3%  Armarouge + Indeedee-F
+     21    111    55-56  49.5%  Chi-Yu + Whimsicott
+     20    142    79-63  55.6%  Rillaboom + Sneasler
+     19    145    82-63  56.6%  Cresselia + Ursaluna
+     19    130    68-62  52.3%  Farigiraf + Torkoal
+     19    112    54-58  48.2%  Torkoal + Ursaluna
+     19    110    59-51  53.6%  Typhlosion-Hisui + Whimsicott
+     19    104    49-55  47.1%  Articuno + Ninetales-Alola
+     19     80    37-43  46.2%  Lilligant-Hisui + Walking Wake
+     18    103    53-50  51.5%  Gothitelle + Politoed
+
+Trios that share a squad
+------------------------
+Trios registered by at least three different players, on at least 8 decided games. Pokemon under 1% usage are left out.
+Players  Games     W-L   Win%  Trio
+-------  -----  ------  -----  --------------------------------------------
+     32    199  114-85  57.3%  Archaludon + Basculegion + Pelipper
+     16     62   27-35  43.5%  Lilligant-Hisui + Torkoal + Walking Wake
+     14     43   18-25  41.9%  Archaludon + Pelipper + Urshifu-Rapid-Strike
+      9     23    8-15  34.8%  Archaludon + Pelipper + Urshifu
+      8     41   23-18  56.1%  Dondozo + Murkrow + Tatsugiri
+      8     29   16-13  55.2%  Indeedee-F + Iron Crown + Kommo-o
+      8     29   12-17  41.4%  Archaludon + Maushold + Pelipper
+      8     16     8-8  50.0%  Archaludon + Basculegion + Landorus
+      7     49   32-17  65.3%  Indeedee-F + Iron Crown + Urshifu
+      7     48   23-25  47.9%  Dondozo + Politoed + Tatsugiri
+      7     45   25-20  55.6%  Chi-Yu + Regidrago + Whimsicott
+      7     39    9-30  23.1%  Lilligant-Hisui + Torkoal + Ursaluna
+
+Counterplay
+-----------
+Each record is how the group on the left did when the opponent's registered squad
+contained that Pokemon, or was that exact squad. Wins are this side's wins. A matchup is
+listed only after 8 games, so a one-off loss does not get a win rate. A low win rate is
+a matchup this group loses. The group and the opposing Pokemon both need at least 1%
+usage.
+
+Highest-win-rate Pokemon
+
+Typhlosion-Hisui  261-186  58.4%
+  Opposing Pokemon this group loses to:
+  Opponent    W-L   Win%  Meetings
+  ---------  ----  -----  --------
+  Farigiraf  2-10  16.7%        12
+  Cresselia   2-8  20.0%        10
+  Sinistcha  3-10  23.1%        13
+  Armarouge  5-11  31.2%        16
+  Ursaluna   5-11  31.2%        16
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Wyrdeer  123-81  60.3%
+  Opposing Pokemon this group loses to:
+  Opponent              W-L   Win%  Meetings
+  -------------------  ----  -----  --------
+  Metagross             2-6  25.0%         8
+  Farigiraf            4-10  28.6%        14
+  Sinistcha             3-7  30.0%        10
+  Indeedee-F            5-8  38.5%        13
+  Ogerpon-Cornerstone   4-5  44.4%         9
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Ursaluna  452-351  56.3%
+  Opposing Pokemon this group loses to:
+  Opponent        W-L   Win%  Meetings
+  -------------  ----  -----  --------
+  Zoroark-Hisui  1-12   7.7%        13
+  Slowking        2-7  22.2%         9
+  Okidogi         2-6  25.0%         8
+  Espathra       4-10  28.6%        14
+  Hydrapple      5-10  33.3%        15
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Sinistcha  354-273  56.5%
+  Opposing Pokemon this group loses to:
+  Opponent        W-L   Win%  Meetings
+  -------------  ----  -----  --------
+  Regigigas       2-7  22.2%         9
+  Weezing-Galar   2-6  25.0%         8
+  Porygon2        3-8  27.3%        11
+  Great Tusk      3-7  30.0%        10
+  Landorus       8-15  34.8%        23
+  No losing squad has enough games. Closest squads:
+    4-4  50.0%  (8 games)  Araquanid, Farigiraf, Iron Hands, Magmar, Ursaluna-Bloodmoon, Weavile
+
+Mudsdale  141-99  58.8%
+  Opposing Pokemon this group loses to:
+  Opponent       W-L   Win%  Meetings
+  ------------  ----  -----  --------
+  Raging Bolt    2-7  22.2%         9
+  Zapdos-Galar   3-7  30.0%        10
+  Krookodile     3-6  33.3%         9
+  Farigiraf     7-13  35.0%        20
+  Scizor         3-5  37.5%         8
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Dragonite  391-307  56.0%
+  Opposing Pokemon this group loses to:
+  Opponent             W-L   Win%  Meetings
+  ------------------  ----  -----  --------
+  Blastoise           2-12  14.3%        14
+  Salamence           4-12  25.0%        16
+  Grafaiai             3-8  27.3%        11
+  Tauros-Paldea-Aqua   3-8  27.3%        11
+  Jumpluff             3-7  30.0%        10
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Orthworm  134-95  58.5%
+  Opposing Pokemon this group loses to:
+  Opponent       W-L   Win%  Meetings
+  -------------  ---  -----  --------
+  Goodra-Hisui   2-6  25.0%         8
+  Gothitelle     3-7  30.0%        10
+  Scrafty        4-8  33.3%        12
+  Zoroark-Hisui  3-6  33.3%         9
+  Clefable       4-7  36.4%        11
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Slowking  113-79  58.9%
+  Opposing Pokemon this group loses to:
+  Opponent    W-L   Win%  Meetings
+  ----------  ---  -----  --------
+  Dragapult   3-6  33.3%         9
+  Mamoswine   3-6  33.3%         9
+  Primarina   3-6  33.3%         9
+  Whimsicott  3-5  37.5%         8
+  Farigiraf   5-8  38.5%        13
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Muk-Alola  99-68  59.3%
+  Opposing Pokemon this group loses to:
+  Opponent       W-L   Win%  Meetings
+  -------------  ---  -----  --------
+  Moltres-Galar  2-6  25.0%         8
+  Rhyperior      2-6  25.0%         8
+  Dragonite      3-6  33.3%         9
+  Murkrow        3-5  37.5%         8
+  Iron Hands     5-7  41.7%        12
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Sneasler  366-298  55.1%
+  Opposing Pokemon this group loses to:
+  Opponent    W-L   Win%  Meetings
+  ---------  ----  -----  --------
+  Hatterene   2-8  20.0%        10
+  Wyrdeer     2-8  20.0%        10
+  Orthworm   3-10  23.1%        13
+  Blaziken   4-11  26.7%        15
+  Drifblim   4-11  26.7%        15
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Highest-win-rate duos
+
+Flutter Mane + Gothitelle  16-1  94.1%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Landorus-Therian + Muk-Alola  10-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Flutter Mane + Sinistcha  14-1  93.3%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Snorlax + Ursaluna-Bloodmoon  21-3  87.5%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Chien-Pao + Slowking  8-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Clefairy + Pelipper  8-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Lilligant-Hisui + Moltres-Galar  8-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Primarina + Wyrdeer  8-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Highest-win-rate trios
+
+Grimmsnarl + Milotic + Ursaluna  16-1  94.1%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Grimmsnarl + Ogerpon-Hearthflame + Ursaluna  16-1  94.1%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Milotic + Ogerpon-Hearthflame + Ursaluna  16-1  94.1%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Flutter Mane + Landorus-Therian + Muk-Alola  10-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Landorus-Therian + Muk-Alola + Sableye  10-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Highest-win-rate squads
+
+Annihilape + Toedscruel + Typhlosion-Hisui + Ursaluna-Bloodmoon + Weezing-Galar + Whimsicott  10-0  100.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Gholdengo + Grimmsnarl + Milotic + Ogerpon-Hearthflame + Talonflame + Ursaluna  10-1  90.9%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Amoonguss + Araquanid + Flutter Mane + Incineroar + Sandy Shocks + Zapdos-Galar  8-1  88.9%
+  No losing matchup has enough games. Closest records:
+  Opponent   W-L   Win%  Meetings
+  ---------  ---  -----  --------
+  Hitmontop  8-1  88.9%         9
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Cinderace + Indeedee-F + Kingambit + Murkrow + Sylveon + Ursaluna-Bloodmoon  9-3  75.0%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Chandelure + Iron Valiant + Moltres-Galar + Ogerpon-Wellspring + Orthworm + Raging Bolt  10-4  71.4%
+  No opposing Pokemon above the usage floor was faced 8 times.
+  No opposing squad of Pokemon above the usage floor was faced 8 times.
+
+Revealed moves, items, and abilities
+------------------------------------
+Counted once per squad when any registered Pokemon revealed them during the game.
+
+Moves
+Name            Squads  Share
+--------------  ------  -----
+Protect           8362  55.6%
+Fake Out          4023  26.8%
+Tailwind          3266  21.7%
+Knock Off         2150  14.3%
+Trick Room        2086  13.9%
+Close Combat      1829  12.2%
+Follow Me         1690  11.2%
+Rock Slide        1614  10.7%
+Dazzling Gleam    1411   9.4%
+Earthquake        1361   9.1%
+Tera Blast        1328   8.8%
+Heat Wave         1251   8.3%
+
+Items
+Name            Squads  Share
+--------------  ------  -----
+Life Orb          3627  24.1%
+Sitrus Berry      2869  19.1%
+Leftovers         2749  18.3%
+Focus Sash        2216  14.7%
+Booster Energy    1748  11.6%
+Rocky Helmet       761   5.1%
+Flame Orb          753   5.0%
+Psychic Seed       508   3.4%
+Throat Spray       438   2.9%
+Air Balloon        357   2.4%
+Assault Vest       330   2.2%
+Eviolite           326   2.2%
+
+Abilities
+Name              Squads  Share
+----------------  ------  -----
+Intimidate          3241  21.6%
+Protosynthesis      1288   8.6%
+Quark Drive          945   6.3%
+Mold Breaker         640   4.3%
+Stamina              513   3.4%
+Sword of Ruin        427   2.8%
+Pressure             419   2.8%
+Neutralizing Gas     366   2.4%
+Beads of Ruin        353   2.3%
+Speed Boost          250   1.7%
+Unnerve              230   1.5%
+Vessel of Ruin       226   1.5%
+
+Sets on the 12 most registered Pokemon
+--------------------------------------
+Percents are the share of that Pokemon's squad appearances in which the log revealed the set detail. Pokemon under 1% usage are left out.
+Tera percents use team preview, so they cover the appearances where a Tera type was shown.
+
+Archaludon  (142 players, 847 games, 50.4% squad win rate)
+  Tera: Fairy 15%, Flying 14%, Steel 12%, Electric 12%
+  Terastallized in 181 of 847 games: Fairy 43, Flying 33, Grass 19
+  Moves: Electro Shot 35%, Body Press 19%, Flash Cannon 14%, Protect 14%, Draco Meteor 14%
+  Items: Power Herb 8%, Leftovers 5%, Assault Vest 3%, Rocky Helmet 1%, Life Orb 1%
+  Abilities: Stamina 46%, Sturdy 1%, Swift Swim 0%, Simple 0%, Contrary 0%
+  Partners: Pelipper (78 players), Basculegion (46 players), Politoed (27 players), Maushold-Four (14 players), Kingdra (10 players), Tornadus (13 players), Urshifu-Rapid-Strike (18 players), Maushold (14 players)
+
+Ursaluna-Bloodmoon  (127 players, 981 games, 53.8% squad win rate)
+  Tera: Normal 42%, Fairy 12%, Ghost 10%, Ground 8%
+  Terastallized in 268 of 981 games: Normal 157, Fairy 27, Ghost 16
+  Moves: Blood Moon 38%, Hyper Voice 36%, Protect 24%, Earth Power 24%, Vacuum Wave 7%
+  Items: Life Orb 28%, Throat Spray 5%, Leftovers 2%, Assault Vest 1%, Sitrus Berry 1%
+  Partners: Farigiraf (25 players), Iron Hands (10 players), Murkrow (10 players), Primarina (7 players), Roaring Moon (8 players), Porygon2 (13 players), Kingambit (7 players), Whimsicott (10 players)
+
+Incineroar  (127 players, 801 games, 47.1% squad win rate)
+  Tera: Ghost 26%, Grass 18%, Fire 16%, Water 11%
+  Terastallized in 66 of 801 games: Ghost 22, Grass 16, Water 9
+  Moves: Fake Out 47%, Knock Off 31%, Flare Blitz 28%, Parting Shot 22%, U-turn 5%
+  Items: Sitrus Berry 16%, Rocky Helmet 3%, Leftovers 1%, Safety Goggles 1%, Chople Berry 1%
+  Abilities: Intimidate 69%
+  Partners: Sinistcha (14 players), Ursaluna (16 players), Raging Bolt (12 players), Flutter Mane (10 players), Amoonguss (9 players), Sneasler (9 players), Ninetales-Alola (7 players), Urshifu-Rapid-Strike (10 players)
+
+Pelipper  (126 players, 791 games, 49.7% squad win rate)
+  Tera: Ground 31%, Water 23%, Ghost 10%, Grass 9%
+  Terastallized in 65 of 791 games: Ground 31, Ghost 12, Grass 4
+  Moves: Hurricane 35%, Weather Ball 27%, Tailwind 25%, Protect 14%, Wide Guard 8%
+  Items: Focus Sash 13%, Sitrus Berry 2%, Life Orb 1%, Leftovers 1%, Eject Button 1%
+  Abilities: Insomnia 0%
+  Partners: Archaludon (78 players), Basculegion (40 players), Urshifu-Rapid-Strike (18 players), Amoonguss (11 players), Overqwil (11 players), Toxicroak (9 players), Meowstic (8 players), Kingdra (12 players)
+
+Gholdengo  (122 players, 793 games, 50.8% squad win rate)
+  Tera: Steel 35%, Water 16%, Fairy 14%, Flying 6%
+  Terastallized in 181 of 793 games: Steel 56, Fairy 36, Water 31
+  Moves: Make It Rain 38%, Shadow Ball 22%, Protect 17%, Nasty Plot 15%, Dazzling Gleam 5%
+  Items: Life Orb 12%, Leftovers 4%, Air Balloon 3%, Choice Scarf 2%, Focus Sash 1%
+  Partners: Primarina (8 players), Hitmontop (9 players), Clefable (11 players), Talonflame (11 players), Ursaluna (8 players), Dragonite (8 players), Murkrow (15 players), Tyranitar (11 players)
+
+Whimsicott  (119 players, 846 games, 48.8% squad win rate)
+  Tera: Steel 19%, Ghost 18%, Grass 16%, Water 10%
+  Terastallized in 33 of 846 games: Ghost 10, Water 6, Steel 5
+  Moves: Tailwind 46%, Moonblast 30%, Encore 15%, Protect 10%, Sunny Day 8%
+  Items: Focus Sash 12%, Sitrus Berry 1%, Covert Cloak 1%, Choice Scarf 0%, Cheri Berry 0%
+  Partners: Chi-Yu (21 players), Typhlosion-Hisui (19 players), Annihilape (12 players), Ursaluna-Bloodmoon (10 players), Arcanine-Hisui (9 players), Regidrago (8 players), Gholdengo (11 players)
+
+Torkoal  (118 players, 778 games, 48.3% squad win rate)
+  Tera: Fire 59%, Grass 16%, Water 7%, Steel 3%
+  Terastallized in 113 of 778 games: Fire 85, Water 9, Grass 8
+  Moves: Eruption 32%, Protect 22%, Heat Wave 19%, Earth Power 11%, Solar Beam 8%
+  Items: Eject Pack 4%, Leftovers 2%, Sitrus Berry 2%, Life Orb 2%, Charcoal 1%
+  Abilities: Insomnia 0%
+  Partners: Lilligant-Hisui (43 players), Walking Wake (27 players), Farigiraf (19 players), Ursaluna (19 players), Venusaur (14 players), Oranguru (16 players), Jumpluff (11 players)
+
+Rillaboom  (118 players, 754 games, 49.1% squad win rate)
+  Tera: Grass 26%, Fire 25%, Water 10%, Ground 10%
+  Terastallized in 78 of 754 games: Fire 21, Ground 15, Grass 12
+  Moves: Fake Out 45%, Grassy Glide 31%, Wood Hammer 24%, U-turn 16%, High Horsepower 12%
+  Items: Rocky Helmet 5%, Grassy Seed 4%, Sitrus Berry 2%, Assault Vest 2%, Leftovers 1%
+  Partners: Sneasler (20 players), Volcarona (11 players), Drifblim (9 players), Salamence (11 players), Ogerpon-Hearthflame (16 players), Landorus (10 players), Chien-Pao (8 players), Raging Bolt (14 players)
+
+Indeedee-F  (116 players, 779 games, 53.4% squad win rate)
+  Tera: Fairy 37%, Psychic 16%, Water 8%, Grass 7%
+  Terastallized in 44 of 779 games: Fairy 27, Water 5, Ghost 3
+  Moves: Follow Me 50%, Helping Hand 22%, Trick Room 18%, Psychic 14%, Dazzling Gleam 10%
+  Items: Psychic Seed 19%, Sitrus Berry 11%, Rocky Helmet 2%, Colbur Berry 2%, Safety Goggles 2%
+  Partners: Iron Crown (32 players), Hatterene (24 players), Armarouge (22 players), Ursaluna (15 players), Urshifu (11 players), Gallade (9 players), Sneasler (10 players), Torkoal (11 players)
+
+Urshifu  (116 players, 541 games, 52.3% squad win rate)
+  Tera: Dark 36%, Fighting 13%, Poison 12%, Steel 11%
+  Terastallized in 76 of 541 games: Poison 20, Dark 18, Steel 9
+  Moves: Wicked Blow 31%, Close Combat 13%, Sucker Punch 10%, Detect 10%, Protect 9%
+  Items: Focus Sash 5%, Life Orb 4%, Rocky Helmet 2%, Sitrus Berry 1%, Eject Pack 0%
+  Partners: Tornadus (18 players), Landorus (11 players), Indeedee-F (11 players), Heatran (14 players), Iron Crown (9 players), Torkoal (8 players), Farigiraf (9 players), Iron Bundle (7 players)
+
+Ursaluna  (115 players, 803 games, 56.3% squad win rate)
+  Tera: Normal 24%, Ghost 21%, Fairy 10%, Ground 10%
+  Terastallized in 186 of 803 games: Normal 40, Ghost 33, Ground 17
+  Moves: Facade 41%, Protect 37%, Headlong Rush 20%, Earthquake 19%, Rock Slide 4%
+  Items: Flame Orb 65%, Rocky Helmet 2%, Assault Vest 0%, Leftovers 0%, Safety Goggles 0%
+  Abilities: Insomnia 1%, Unnerve 1%, Intimidate 0%, Unburden 0%
+  Partners: Cresselia (19 players), Torkoal (19 players), Farigiraf (13 players), Sinistcha (9 players), Hitmontop (9 players), Porygon2 (11 players), Indeedee-F (15 players), Incineroar (16 players)
+
+Murkrow  (108 players, 621 games, 52.8% squad win rate)
+  Tera: Ghost 35%, Dark 31%, Steel 11%, Water 3%
+  Terastallized in 18 of 621 games: Dark 8, Ghost 6, Ground 2
+  Moves: Tailwind 43%, Foul Play 17%, Taunt 13%, Sunny Day 9%, Quash 7%
+  Items: Focus Sash 5%, Eviolite 3%, Covert Cloak 1%, Rocky Helmet 1%, Safety Goggles 0%
+  Abilities: Water Bubble 0%
+  Partners: Ursaluna-Bloodmoon (10 players), Ogerpon-Hearthflame (15 players), Gholdengo (15 players), Sylveon (11 players), Kingambit (6 players), Flutter Mane (10 players), Ogerpon-Cornerstone (8 players), Indeedee-F (5 players)
+
+Level 50 speed benchmarks
+-------------------------
+31 IVs. neutral is 0 Speed EVs. plus and minus are 252 Speed EVs with a raising or lowering nature.
+Pokemon             Base  Neutral  Plus  Minus
+------------------  ----  -------  ----  -----
+Archaludon            85      105   150    123
+Ursaluna-Bloodmoon    52       72   114     93
+Incineroar            60       80   123    100
+Pelipper              65       85   128    105
+Gholdengo             84      104   149    122
+Whimsicott           116      136   184    151
+Torkoal               20       40    79     64
+Rillaboom             85      105   150    123
+Indeedee-F            85      105   150    123
+Urshifu               97      117   163    134
+Ursaluna              50       70   112     91
+Murkrow               91      111   157    128
+Farigiraf             60       80   123    100
+Volcarona            100      120   167    136
+Primarina             60       80   123    100
+Sneasler             120      140   189    154
+Ninetales-Alola      109      129   177    144
+Amoonguss             30       50    90     73
+Dragonite             80      100   145    118
+Raging Bolt           75       95   139    114
+Flutter Mane         135      155   205    168
+Annihilape            90      110   156    127
+Hitmontop             70       90   134    109
+Sinistcha             70       90   134    109
+Basculegion           78       98   143    117
+
+Types present on a squad
+------------------------
+A dual-type Pokemon counts its squad toward both types.
+Type      Squads  Share
+--------  ------  -----
+Water       9563  63.6%
+Flying      9467  63.0%
+Fire        9111  60.6%
+Dark        9084  60.4%
+Grass       9039  60.1%
+Fighting    8941  59.5%
+Fairy       8442  56.2%
+Dragon      8015  53.3%
+Psychic     7802  51.9%
+Ghost       7547  50.2%
+Steel       7330  48.8%
+Ground      7250  48.2%
+Normal      6726  44.8%
+Electric    6378  42.4%
+Poison      5999  39.9%
+Ice         3702  24.6%
+Rock        3425  22.8%
+Bug         3216  21.4%
+
