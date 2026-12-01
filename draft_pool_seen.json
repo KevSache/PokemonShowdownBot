@@ -6819,6 +6819,2866 @@
           ]
         }
       }
+    },
+    "d46b9e03-6f4b-4d7e-807e-747cea4bd822": {
+      "cards": {
+        "vgc-great-tusk": {
+          "card_id": "vgc-great-tusk",
+          "species": "Great Tusk",
+          "item": "Booster Energy",
+          "ability": "Protosynthesis",
+          "moves": [
+            "Headlong Rush",
+            "Close Combat",
+            "Rock Slide",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-urshifu-rapid-strike": {
+          "card_id": "vgc-urshifu-rapid-strike",
+          "species": "Urshifu-Rapid-Strike",
+          "item": "Mystic Water",
+          "ability": "Unseen Fist",
+          "moves": [
+            "Surging Strikes",
+            "Close Combat",
+            "Aqua Jet",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-garchomp": {
+          "card_id": "vgc-garchomp",
+          "species": "Garchomp",
+          "item": "Focus Sash",
+          "ability": "Rough Skin",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "Iron Head",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-cresselia": {
+          "card_id": "vgc-cresselia",
+          "species": "Cresselia",
+          "item": "Sitrus Berry",
+          "ability": "Levitate",
+          "moves": [
+            "Icy Wind",
+            "Moonblast",
+            "Helping Hand",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-whimsicott": {
+          "card_id": "vgc-whimsicott",
+          "species": "Whimsicott",
+          "item": "Focus Sash",
+          "ability": "Prankster",
+          "moves": [
+            "Tailwind",
+            "Moonblast",
+            "Encore",
+            "Light Screen"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        }
+      }
+    },
+    "fa86f843-9b4d-4481-b4ef-e4baec0d802a": {
+      "cards": {
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-iron-bundle": {
+          "card_id": "vgc-iron-bundle",
+          "species": "Iron Bundle",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Freeze-Dry",
+            "Hydro Pump",
+            "Encore",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-cresselia": {
+          "card_id": "vgc-cresselia",
+          "species": "Cresselia",
+          "item": "Sitrus Berry",
+          "ability": "Levitate",
+          "moves": [
+            "Icy Wind",
+            "Moonblast",
+            "Helping Hand",
+            "Protect"
+          ]
+        },
+        "vgc-kingambit": {
+          "card_id": "vgc-kingambit",
+          "species": "Kingambit",
+          "item": "Black Glasses",
+          "ability": "Supreme Overlord",
+          "moves": [
+            "Sucker Punch",
+            "Iron Head",
+            "Kowtow Cleave",
+            "Protect"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-pelipper": {
+          "card_id": "vgc-pelipper",
+          "species": "Pelipper",
+          "item": "Damp Rock",
+          "ability": "Drizzle",
+          "moves": [
+            "Hurricane",
+            "Weather Ball",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-gholdengo": {
+          "card_id": "vgc-gholdengo",
+          "species": "Gholdengo",
+          "item": "Air Balloon",
+          "ability": "Good as Gold",
+          "moves": [
+            "Make It Rain",
+            "Shadow Ball",
+            "Nasty Plot",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-milotic": {
+          "card_id": "vgc-milotic",
+          "species": "Milotic",
+          "item": "Chesto Berry",
+          "ability": "Competitive",
+          "moves": [
+            "Scald",
+            "Ice Beam",
+            "Recover",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "1515c7c1-66d0-4ff6-8729-aa6647f5659e": {
+      "cards": {
+        "vgc-iron-bundle": {
+          "card_id": "vgc-iron-bundle",
+          "species": "Iron Bundle",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Freeze-Dry",
+            "Hydro Pump",
+            "Encore",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-landorus-therian": {
+          "card_id": "vgc-landorus-therian",
+          "species": "Landorus-Therian",
+          "item": "Choice Scarf",
+          "ability": "Intimidate",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "U-turn",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-sylveon": {
+          "card_id": "vgc-sylveon",
+          "species": "Sylveon",
+          "item": "Wiki Berry",
+          "ability": "Pixilate",
+          "moves": [
+            "Hyper Voice",
+            "Shadow Ball",
+            "Calm Mind",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-chi-yu": {
+          "card_id": "vgc-chi-yu",
+          "species": "Chi-Yu",
+          "item": "Choice Specs",
+          "ability": "Beads of Ruin",
+          "moves": [
+            "Heat Wave",
+            "Dark Pulse",
+            "Overheat",
+            "Snarl"
+          ]
+        },
+        "vgc-toxapex": {
+          "card_id": "vgc-toxapex",
+          "species": "Toxapex",
+          "item": "Black Sludge",
+          "ability": "Regenerator",
+          "moves": [
+            "Liquidation",
+            "Haze",
+            "Toxic",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "ff14bdf2-2c32-4363-b8f2-9ca024cee649": {
+      "cards": {
+        "vgc-garchomp": {
+          "card_id": "vgc-garchomp",
+          "species": "Garchomp",
+          "item": "Focus Sash",
+          "ability": "Rough Skin",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "Iron Head",
+            "Protect"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-whimsicott": {
+          "card_id": "vgc-whimsicott",
+          "species": "Whimsicott",
+          "item": "Focus Sash",
+          "ability": "Prankster",
+          "moves": [
+            "Tailwind",
+            "Moonblast",
+            "Encore",
+            "Light Screen"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-baxcalibur": {
+          "card_id": "vgc-baxcalibur",
+          "species": "Baxcalibur",
+          "item": "Loaded Dice",
+          "ability": "Thermal Exchange",
+          "moves": [
+            "Icicle Spear",
+            "Glaive Rush",
+            "Ice Shard",
+            "Protect"
+          ]
+        },
+        "vgc-landorus-therian": {
+          "card_id": "vgc-landorus-therian",
+          "species": "Landorus-Therian",
+          "item": "Choice Scarf",
+          "ability": "Intimidate",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "U-turn",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-gholdengo": {
+          "card_id": "vgc-gholdengo",
+          "species": "Gholdengo",
+          "item": "Air Balloon",
+          "ability": "Good as Gold",
+          "moves": [
+            "Make It Rain",
+            "Shadow Ball",
+            "Nasty Plot",
+            "Protect"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-pelipper": {
+          "card_id": "vgc-pelipper",
+          "species": "Pelipper",
+          "item": "Damp Rock",
+          "ability": "Drizzle",
+          "moves": [
+            "Hurricane",
+            "Weather Ball",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-sneasler": {
+          "card_id": "vgc-sneasler",
+          "species": "Sneasler",
+          "item": "Aguav Berry",
+          "ability": "Unburden",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Dire Claw",
+            "Protect"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        }
+      }
+    },
+    "3e853cd5-3783-4a15-80ae-7949626d8b2e": {
+      "cards": {
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-salamence": {
+          "card_id": "vgc-salamence",
+          "species": "Salamence",
+          "item": "Lum Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Draco Meteor",
+            "Hurricane",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-talonflame": {
+          "card_id": "vgc-talonflame",
+          "species": "Talonflame",
+          "item": "Sharp Beak",
+          "ability": "Gale Wings",
+          "moves": [
+            "Tailwind",
+            "Brave Bird",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-baxcalibur": {
+          "card_id": "vgc-baxcalibur",
+          "species": "Baxcalibur",
+          "item": "Loaded Dice",
+          "ability": "Thermal Exchange",
+          "moves": [
+            "Icicle Spear",
+            "Glaive Rush",
+            "Ice Shard",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        }
+      }
+    },
+    "10a0d1ee-73a4-48f9-aab4-e1d814a90535": {
+      "cards": {
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-whimsicott": {
+          "card_id": "vgc-whimsicott",
+          "species": "Whimsicott",
+          "item": "Focus Sash",
+          "ability": "Prankster",
+          "moves": [
+            "Tailwind",
+            "Moonblast",
+            "Encore",
+            "Light Screen"
+          ]
+        },
+        "vgc-garchomp": {
+          "card_id": "vgc-garchomp",
+          "species": "Garchomp",
+          "item": "Focus Sash",
+          "ability": "Rough Skin",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "Iron Head",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-lucario": {
+          "card_id": "vgc-lucario",
+          "species": "Lucario",
+          "item": "Life Orb",
+          "ability": "Inner Focus",
+          "moves": [
+            "Close Combat",
+            "Bullet Punch",
+            "Poison Jab",
+            "Protect"
+          ]
+        },
+        "vgc-landorus-therian": {
+          "card_id": "vgc-landorus-therian",
+          "species": "Landorus-Therian",
+          "item": "Choice Scarf",
+          "ability": "Intimidate",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "U-turn",
+            "Protect"
+          ]
+        },
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-torkoal": {
+          "card_id": "vgc-torkoal",
+          "species": "Torkoal",
+          "item": "Charcoal",
+          "ability": "Drought",
+          "moves": [
+            "Eruption",
+            "Heat Wave",
+            "Yawn",
+            "Protect"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-ting-lu": {
+          "card_id": "vgc-ting-lu",
+          "species": "Ting-Lu",
+          "item": "Leftovers",
+          "ability": "Vessel of Ruin",
+          "moves": [
+            "Ruination",
+            "Spikes",
+            "Earthquake",
+            "Protect"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-chien-pao": {
+          "card_id": "vgc-chien-pao",
+          "species": "Chien-Pao",
+          "item": "Focus Sash",
+          "ability": "Sword of Ruin",
+          "moves": [
+            "Icicle Crash",
+            "Sacred Sword",
+            "Sucker Punch",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "5091c808-99db-49d1-8c25-fd9855f3e023": {
+      "cards": {
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-talonflame": {
+          "card_id": "vgc-talonflame",
+          "species": "Talonflame",
+          "item": "Sharp Beak",
+          "ability": "Gale Wings",
+          "moves": [
+            "Tailwind",
+            "Brave Bird",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-chien-pao": {
+          "card_id": "vgc-chien-pao",
+          "species": "Chien-Pao",
+          "item": "Focus Sash",
+          "ability": "Sword of Ruin",
+          "moves": [
+            "Icicle Crash",
+            "Sacred Sword",
+            "Sucker Punch",
+            "Protect"
+          ]
+        },
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-garchomp": {
+          "card_id": "vgc-garchomp",
+          "species": "Garchomp",
+          "item": "Focus Sash",
+          "ability": "Rough Skin",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "Iron Head",
+            "Protect"
+          ]
+        },
+        "vgc-pelipper": {
+          "card_id": "vgc-pelipper",
+          "species": "Pelipper",
+          "item": "Damp Rock",
+          "ability": "Drizzle",
+          "moves": [
+            "Hurricane",
+            "Weather Ball",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-toxapex": {
+          "card_id": "vgc-toxapex",
+          "species": "Toxapex",
+          "item": "Black Sludge",
+          "ability": "Regenerator",
+          "moves": [
+            "Liquidation",
+            "Haze",
+            "Toxic",
+            "Protect"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-salamence": {
+          "card_id": "vgc-salamence",
+          "species": "Salamence",
+          "item": "Lum Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Draco Meteor",
+            "Hurricane",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-cresselia": {
+          "card_id": "vgc-cresselia",
+          "species": "Cresselia",
+          "item": "Sitrus Berry",
+          "ability": "Levitate",
+          "moves": [
+            "Icy Wind",
+            "Moonblast",
+            "Helping Hand",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-ting-lu": {
+          "card_id": "vgc-ting-lu",
+          "species": "Ting-Lu",
+          "item": "Leftovers",
+          "ability": "Vessel of Ruin",
+          "moves": [
+            "Ruination",
+            "Spikes",
+            "Earthquake",
+            "Protect"
+          ]
+        },
+        "vgc-landorus-therian": {
+          "card_id": "vgc-landorus-therian",
+          "species": "Landorus-Therian",
+          "item": "Choice Scarf",
+          "ability": "Intimidate",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "U-turn",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "330690b2-402a-470d-aa4d-2b661171c6c7": {
+      "cards": {
+        "vgc-whimsicott": {
+          "card_id": "vgc-whimsicott",
+          "species": "Whimsicott",
+          "item": "Focus Sash",
+          "ability": "Prankster",
+          "moves": [
+            "Tailwind",
+            "Moonblast",
+            "Encore",
+            "Light Screen"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-salamence": {
+          "card_id": "vgc-salamence",
+          "species": "Salamence",
+          "item": "Lum Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Draco Meteor",
+            "Hurricane",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-lucario": {
+          "card_id": "vgc-lucario",
+          "species": "Lucario",
+          "item": "Life Orb",
+          "ability": "Inner Focus",
+          "moves": [
+            "Close Combat",
+            "Bullet Punch",
+            "Poison Jab",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-baxcalibur": {
+          "card_id": "vgc-baxcalibur",
+          "species": "Baxcalibur",
+          "item": "Loaded Dice",
+          "ability": "Thermal Exchange",
+          "moves": [
+            "Icicle Spear",
+            "Glaive Rush",
+            "Ice Shard",
+            "Protect"
+          ]
+        },
+        "vgc-landorus-therian": {
+          "card_id": "vgc-landorus-therian",
+          "species": "Landorus-Therian",
+          "item": "Choice Scarf",
+          "ability": "Intimidate",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "U-turn",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-milotic": {
+          "card_id": "vgc-milotic",
+          "species": "Milotic",
+          "item": "Chesto Berry",
+          "ability": "Competitive",
+          "moves": [
+            "Scald",
+            "Ice Beam",
+            "Recover",
+            "Protect"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-cresselia": {
+          "card_id": "vgc-cresselia",
+          "species": "Cresselia",
+          "item": "Sitrus Berry",
+          "ability": "Levitate",
+          "moves": [
+            "Icy Wind",
+            "Moonblast",
+            "Helping Hand",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "7186f828-e412-4085-bfa4-9bc9dd6167a2": {
+      "cards": {
+        "vgc-milotic": {
+          "card_id": "vgc-milotic",
+          "species": "Milotic",
+          "item": "Chesto Berry",
+          "ability": "Competitive",
+          "moves": [
+            "Scald",
+            "Ice Beam",
+            "Recover",
+            "Protect"
+          ]
+        },
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-whimsicott": {
+          "card_id": "vgc-whimsicott",
+          "species": "Whimsicott",
+          "item": "Focus Sash",
+          "ability": "Prankster",
+          "moves": [
+            "Tailwind",
+            "Moonblast",
+            "Encore",
+            "Light Screen"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-urshifu-rapid-strike": {
+          "card_id": "vgc-urshifu-rapid-strike",
+          "species": "Urshifu-Rapid-Strike",
+          "item": "Mystic Water",
+          "ability": "Unseen Fist",
+          "moves": [
+            "Surging Strikes",
+            "Close Combat",
+            "Aqua Jet",
+            "Protect"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-iron-bundle": {
+          "card_id": "vgc-iron-bundle",
+          "species": "Iron Bundle",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Freeze-Dry",
+            "Hydro Pump",
+            "Encore",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-ting-lu": {
+          "card_id": "vgc-ting-lu",
+          "species": "Ting-Lu",
+          "item": "Leftovers",
+          "ability": "Vessel of Ruin",
+          "moves": [
+            "Ruination",
+            "Spikes",
+            "Earthquake",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "0d1764da-59c2-41b7-8ce4-36a2ac5e6789": {
+      "cards": {
+        "vgc-kingambit": {
+          "card_id": "vgc-kingambit",
+          "species": "Kingambit",
+          "item": "Black Glasses",
+          "ability": "Supreme Overlord",
+          "moves": [
+            "Sucker Punch",
+            "Iron Head",
+            "Kowtow Cleave",
+            "Protect"
+          ]
+        },
+        "vgc-iron-bundle": {
+          "card_id": "vgc-iron-bundle",
+          "species": "Iron Bundle",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Freeze-Dry",
+            "Hydro Pump",
+            "Encore",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-flutter-mane": {
+          "card_id": "vgc-flutter-mane",
+          "species": "Flutter Mane",
+          "item": "Booster Energy",
+          "ability": "Protosynthesis",
+          "moves": [
+            "Moonblast",
+            "Shadow Ball",
+            "Icy Wind",
+            "Protect"
+          ]
+        },
+        "vgc-sableye": {
+          "card_id": "vgc-sableye",
+          "species": "Sableye",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Foul Play",
+            "Fake Out",
+            "Will-O-Wisp",
+            "Taunt"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-ting-lu": {
+          "card_id": "vgc-ting-lu",
+          "species": "Ting-Lu",
+          "item": "Leftovers",
+          "ability": "Vessel of Ruin",
+          "moves": [
+            "Ruination",
+            "Spikes",
+            "Earthquake",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-pelipper": {
+          "card_id": "vgc-pelipper",
+          "species": "Pelipper",
+          "item": "Damp Rock",
+          "ability": "Drizzle",
+          "moves": [
+            "Hurricane",
+            "Weather Ball",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-scream-tail": {
+          "card_id": "vgc-scream-tail",
+          "species": "Scream Tail",
+          "item": "Covert Cloak",
+          "ability": "Protosynthesis",
+          "moves": [
+            "Dazzling Gleam",
+            "Encore",
+            "Wish",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "dff9ebb8-a0f4-4115-b429-352f73517607": {
+      "cards": {
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-tornadus": {
+          "card_id": "vgc-tornadus",
+          "species": "Tornadus",
+          "item": "Mental Herb",
+          "ability": "Prankster",
+          "moves": [
+            "Bleakwind Storm",
+            "Taunt",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-iron-treads": {
+          "card_id": "vgc-iron-treads",
+          "species": "Iron Treads",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Earthquake",
+            "Iron Head",
+            "High Horsepower",
+            "Protect"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-iron-valiant": {
+          "card_id": "vgc-iron-valiant",
+          "species": "Iron Valiant",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Moonblast",
+            "Close Combat",
+            "Thunderbolt",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-talonflame": {
+          "card_id": "vgc-talonflame",
+          "species": "Talonflame",
+          "item": "Sharp Beak",
+          "ability": "Gale Wings",
+          "moves": [
+            "Tailwind",
+            "Brave Bird",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-urshifu-rapid-strike": {
+          "card_id": "vgc-urshifu-rapid-strike",
+          "species": "Urshifu-Rapid-Strike",
+          "item": "Mystic Water",
+          "ability": "Unseen Fist",
+          "moves": [
+            "Surging Strikes",
+            "Close Combat",
+            "Aqua Jet",
+            "Protect"
+          ]
+        },
+        "vgc-baxcalibur": {
+          "card_id": "vgc-baxcalibur",
+          "species": "Baxcalibur",
+          "item": "Loaded Dice",
+          "ability": "Thermal Exchange",
+          "moves": [
+            "Icicle Spear",
+            "Glaive Rush",
+            "Ice Shard",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        }
+      }
+    },
+    "db583bec-5b91-4e44-a504-ee7a42021393": {
+      "cards": {
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-dragonite": {
+          "card_id": "vgc-dragonite",
+          "species": "Dragonite",
+          "item": "Loaded Dice",
+          "ability": "Multiscale",
+          "moves": [
+            "Extreme Speed",
+            "Scale Shot",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-hatterene": {
+          "card_id": "vgc-hatterene",
+          "species": "Hatterene",
+          "item": "Safety Goggles",
+          "ability": "Magic Bounce",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Mystical Fire"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-tyranitar": {
+          "card_id": "vgc-tyranitar",
+          "species": "Tyranitar",
+          "item": "Chople Berry",
+          "ability": "Sand Stream",
+          "moves": [
+            "Rock Slide",
+            "Knock Off",
+            "Low Kick",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-cresselia": {
+          "card_id": "vgc-cresselia",
+          "species": "Cresselia",
+          "item": "Sitrus Berry",
+          "ability": "Levitate",
+          "moves": [
+            "Icy Wind",
+            "Moonblast",
+            "Helping Hand",
+            "Protect"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-dondozo": {
+          "card_id": "vgc-dondozo",
+          "species": "Dondozo",
+          "item": "Leftovers",
+          "ability": "Unaware",
+          "moves": [
+            "Wave Crash",
+            "Earthquake",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-iron-bundle": {
+          "card_id": "vgc-iron-bundle",
+          "species": "Iron Bundle",
+          "item": "Booster Energy",
+          "ability": "Quark Drive",
+          "moves": [
+            "Freeze-Dry",
+            "Hydro Pump",
+            "Encore",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-baxcalibur": {
+          "card_id": "vgc-baxcalibur",
+          "species": "Baxcalibur",
+          "item": "Loaded Dice",
+          "ability": "Thermal Exchange",
+          "moves": [
+            "Icicle Spear",
+            "Glaive Rush",
+            "Ice Shard",
+            "Protect"
+          ]
+        },
+        "vgc-great-tusk": {
+          "card_id": "vgc-great-tusk",
+          "species": "Great Tusk",
+          "item": "Booster Energy",
+          "ability": "Protosynthesis",
+          "moves": [
+            "Headlong Rush",
+            "Close Combat",
+            "Rock Slide",
+            "Protect"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-scream-tail": {
+          "card_id": "vgc-scream-tail",
+          "species": "Scream Tail",
+          "item": "Covert Cloak",
+          "ability": "Protosynthesis",
+          "moves": [
+            "Dazzling Gleam",
+            "Encore",
+            "Wish",
+            "Protect"
+          ]
+        }
+      }
+    },
+    "4ac628d0-5da3-40a7-a915-6f6863207aa1": {
+      "cards": {
+        "vgc-basculegion": {
+          "card_id": "vgc-basculegion",
+          "species": "Basculegion",
+          "item": "Life Orb",
+          "ability": "Adaptability",
+          "moves": [
+            "Wave Crash",
+            "Aqua Jet",
+            "Liquidation",
+            "Protect"
+          ]
+        },
+        "vgc-wo-chien": {
+          "card_id": "vgc-wo-chien",
+          "species": "Wo-Chien",
+          "item": "Sitrus Berry",
+          "ability": "Tablets of Ruin",
+          "moves": [
+            "Leech Seed",
+            "Foul Play",
+            "Giga Drain",
+            "Protect"
+          ]
+        },
+        "vgc-garchomp": {
+          "card_id": "vgc-garchomp",
+          "species": "Garchomp",
+          "item": "Focus Sash",
+          "ability": "Rough Skin",
+          "moves": [
+            "Earthquake",
+            "Rock Slide",
+            "Iron Head",
+            "Protect"
+          ]
+        },
+        "vgc-incineroar": {
+          "card_id": "vgc-incineroar",
+          "species": "Incineroar",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Fake Out",
+            "Knock Off",
+            "Parting Shot",
+            "Flare Blitz"
+          ]
+        },
+        "vgc-iron-hands": {
+          "card_id": "vgc-iron-hands",
+          "species": "Iron Hands",
+          "item": "Assault Vest",
+          "ability": "Quark Drive",
+          "moves": [
+            "Fake Out",
+            "Close Combat",
+            "Wild Charge",
+            "Drain Punch"
+          ]
+        },
+        "vgc-rillaboom": {
+          "card_id": "vgc-rillaboom",
+          "species": "Rillaboom",
+          "item": "Assault Vest",
+          "ability": "Grassy Surge",
+          "moves": [
+            "Fake Out",
+            "Wood Hammer",
+            "Grassy Glide",
+            "U-turn"
+          ]
+        },
+        "vgc-ting-lu": {
+          "card_id": "vgc-ting-lu",
+          "species": "Ting-Lu",
+          "item": "Leftovers",
+          "ability": "Vessel of Ruin",
+          "moves": [
+            "Ruination",
+            "Spikes",
+            "Earthquake",
+            "Protect"
+          ]
+        },
+        "vgc-grimmsnarl": {
+          "card_id": "vgc-grimmsnarl",
+          "species": "Grimmsnarl",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Light Screen",
+            "Reflect",
+            "Spirit Break",
+            "Thunder Wave"
+          ]
+        },
+        "vgc-klefki": {
+          "card_id": "vgc-klefki",
+          "species": "Klefki",
+          "item": "Light Clay",
+          "ability": "Prankster",
+          "moves": [
+            "Reflect",
+            "Light Screen",
+            "Dazzling Gleam",
+            "Foul Play"
+          ]
+        },
+        "vgc-thundurus": {
+          "card_id": "vgc-thundurus",
+          "species": "Thundurus",
+          "item": "Life Orb",
+          "ability": "Defiant",
+          "moves": [
+            "Thunderbolt",
+            "Sludge Bomb",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-arcanine": {
+          "card_id": "vgc-arcanine",
+          "species": "Arcanine",
+          "item": "Safety Goggles",
+          "ability": "Intimidate",
+          "moves": [
+            "Flare Blitz",
+            "Extreme Speed",
+            "Snarl",
+            "Protect"
+          ]
+        },
+        "vgc-amoonguss": {
+          "card_id": "vgc-amoonguss",
+          "species": "Amoonguss",
+          "item": "Rocky Helmet",
+          "ability": "Regenerator",
+          "moves": [
+            "Spore",
+            "Rage Powder",
+            "Pollen Puff",
+            "Sludge Bomb"
+          ]
+        },
+        "vgc-indeedee-f": {
+          "card_id": "vgc-indeedee-f",
+          "species": "Indeedee-F",
+          "item": "Rocky Helmet",
+          "ability": "Psychic Surge",
+          "moves": [
+            "Follow Me",
+            "Helping Hand",
+            "Dazzling Gleam",
+            "Psychic"
+          ]
+        },
+        "vgc-pelipper": {
+          "card_id": "vgc-pelipper",
+          "species": "Pelipper",
+          "item": "Damp Rock",
+          "ability": "Drizzle",
+          "moves": [
+            "Hurricane",
+            "Weather Ball",
+            "Tailwind",
+            "Protect"
+          ]
+        },
+        "vgc-tyranitar": {
+          "card_id": "vgc-tyranitar",
+          "species": "Tyranitar",
+          "item": "Chople Berry",
+          "ability": "Sand Stream",
+          "moves": [
+            "Rock Slide",
+            "Knock Off",
+            "Low Kick",
+            "Protect"
+          ]
+        },
+        "vgc-archaludon": {
+          "card_id": "vgc-archaludon",
+          "species": "Archaludon",
+          "item": "Leftovers",
+          "ability": "Stamina",
+          "moves": [
+            "Body Press",
+            "Draco Meteor",
+            "Flash Cannon",
+            "Protect"
+          ]
+        },
+        "vgc-gyarados": {
+          "card_id": "vgc-gyarados",
+          "species": "Gyarados",
+          "item": "Sitrus Berry",
+          "ability": "Intimidate",
+          "moves": [
+            "Waterfall",
+            "Earthquake",
+            "Taunt",
+            "Protect"
+          ]
+        },
+        "vgc-farigiraf": {
+          "card_id": "vgc-farigiraf",
+          "species": "Farigiraf",
+          "item": "Electric Seed",
+          "ability": "Armor Tail",
+          "moves": [
+            "Trick Room",
+            "Dazzling Gleam",
+            "Psychic",
+            "Helping Hand"
+          ]
+        }
+      }
     }
   }
 }
