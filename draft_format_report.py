@@ -131,6 +131,23 @@ def parse_ident(ident: str) -> tuple[str, str] | None:
     return None
 
 
+def _tag(parts: list[str], prefix: str) -> str | None:
+    """The text after a protocol tag such as '[of] ' or '[from] ', if present."""
+    for part in parts:
+        if part.startswith(prefix):
+            return part[len(prefix):].strip()
+    return None
+
+
+# An item that arrives this way was another Pokémon's at Team Preview.
+_TAKEN_ITEM_SOURCES = ("move: ", "ability: Pickpocket", "ability: Magician", "ability: Pickup")
+
+
+def _taken_item(tags: list[str]) -> bool:
+    source = _tag(tags, "[from] ")
+    return source is not None and source.startswith(_TAKEN_ITEM_SOURCES)
+
+
 def level_50_speed(base: int, ev: int, positive: bool | None) -> int:
     """Level 50 speed with 31 IVs.
 
@@ -336,10 +353,21 @@ def parse_log(log: str) -> dict | None:
                     moves[ident[0]][species].add(parts[2])
         elif cmd == "-ability" and len(parts) >= 3:
             ident = parse_ident(parts[1])
-            if ident is not None:
+            source = _tag(parts[3:], "[from] ")
+            if ident is not None and source is None:
                 species = species_for(*ident)
                 if species:
                     abilities[ident[0]][species].add(parts[2])
+            elif ident is not None and source.startswith("ability: "):
+                # Trace and its relatives: the user has the copier, and the
+                # shown ability belongs to the [of] Pokémon.
+                species = species_for(*ident)
+                if species:
+                    abilities[ident[0]][species].add(source[9:].strip())
+                owner = parse_ident(_tag(parts[3:], "[of] ") or "")
+                owner_species = species_for(*owner) if owner else None
+                if owner_species:
+                    abilities[owner[0]][owner_species].add(parts[2])
         elif cmd == "-terastallize" and len(parts) >= 3:
             ident = parse_ident(parts[1])
             if ident is not None:
@@ -348,7 +376,7 @@ def parse_log(log: str) -> dict | None:
                     tera_clicked[ident[0]][species] = parts[2]
         elif cmd in ("-item", "-enditem", "item") and len(parts) >= 3:
             ident = parse_ident(parts[1])
-            if ident is not None:
+            if ident is not None and not (cmd == "-item" and _taken_item(parts[3:])):
                 species = species_for(*ident)
                 if species:
                     items[ident[0]][species].add(parts[2])
@@ -369,7 +397,15 @@ def parse_log(log: str) -> dict | None:
                 if part.startswith("item: "):
                     items[ident[0]][species].add(part[6:].strip())
                 elif "[from] item: " in part:
-                    items[ident[0]][species].add(part.split("[from] item: ", 1)[1].strip())
+                    # Rocky Helmet, Jaboca Berry and the like name their holder
+                    # in [of]. The line's own Pokémon is the one that was hurt.
+                    holder = ident
+                    tagged = _tag(parts[2:], "[of] ")
+                    if tagged is not None:
+                        holder = parse_ident(tagged)
+                    holder_species = species_for(*holder) if holder else None
+                    if holder_species:
+                        items[holder[0]][holder_species].add(part.split("[from] item: ", 1)[1].strip())
                 elif part.startswith("ability: "):
                     abilities[ident[0]][species].add(part[9:].strip())
 

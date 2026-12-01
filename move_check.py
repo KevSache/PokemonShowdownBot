@@ -3,6 +3,8 @@
 The scorer has already picked a legal action. Groq may replace it only by
 naming one failure from a fixed list and returning another legal action.
 A missing key, a slow request, or an illegal reply keeps the scorer's action.
+Cloudflare answers Python's default client with 403 before Groq counts the
+call, so the request names a Groq client.
 """
 
 from __future__ import annotations
@@ -10,14 +12,16 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import urllib.error
 import urllib.request
 
 from battle_agent import (
-    _TURN_HISTORY,
+    _catalog_move,
     _choice_payload,
     _slot_choices,
     fold_species,
+    previous_move,
 )
 
 FAILURES = {"no_damage", "no_ally", "fakeout", "repeat_protect", "stamina_multihit"}
@@ -34,44 +38,226 @@ class CheckFailed(Exception):
 def review_decision(decision: dict, state: dict, post=None) -> dict:
     """Return the action to play and print the options Groq was shown."""
     packet = _packet(decision, state)
+    opinion = _start_draft_opinion(packet, post) if packet["kind"] == "draft" else None
+    action, reason = _verdict(packet, state, post)
+    if opinion is not None:
+        packet["opinion"] = opinion()
+    return _finish(decision, packet, action, reason)
+
+
+def _verdict(packet: dict, state: dict, post) -> tuple[dict, str]:
+    """The action to play and the model's sentence about it."""
+    program = packet["program"]
     try:
         reply = (post or _post_groq)(packet["prompt"])
     except CheckFailed as exc:
-        return _finish(decision, packet, f"kept ({exc.reason})", packet["program"])
+        sys.stderr.write(f"[ai] groq skipped: {exc.reason}\n")
+        sys.stderr.flush()
+        return program, ""
     parsed = _parse_json(reply)
     if not isinstance(parsed, dict) or parsed.get("verdict") not in {"ok", "fail"}:
-        return _finish(decision, packet, "kept (unreadable reply)", packet["program"])
+        return program, ""
+    reason = str(parsed.get("reason") or "")
     if parsed.get("verdict") != "fail":
-        return _finish(decision, packet, "ok", packet["program"])
-    failure = str(parsed.get("failure") or "")
-    if failure not in FAILURES:
-        return _finish(decision, packet, "kept (unknown failure)", packet["program"])
+        return program, reason
+    if str(parsed.get("failure") or "") not in FAILURES:
+        return program, reason
     replacement = _accept(parsed.get("replacement"), packet)
     if replacement is None:
-        return _finish(decision, packet, f"kept (illegal {failure})", packet["program"])
-    return _finish(decision, packet, f"fail {failure}", replacement)
+        return program, reason
+    if _drops_turn_one_fake_out(program, replacement, (state or {}).get("observation") or {}):
+        return program, reason
+    return replacement, reason
 
 
-def _finish(decision: dict, packet: dict, verdict: str, action: dict) -> dict:
-    played = _describe(action)
-    _emit([
+def _start_draft_opinion(packet: dict, post):
+    """Ask for the model's own pick on a second thread.
+
+    The opinion and the check overlap, so the draft clock pays for one
+    request instead of two. Returns a function that waits for the answer.
+    """
+    result = {"text": "none"}
+
+    def run() -> None:
+        try:
+            result["text"] = _draft_opinion(packet, post)
+        except Exception:
+            result["text"] = "none"
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+
+    def finish() -> str:
+        thread.join(_timeout() + 1.0)
+        return result["text"]
+
+    return finish
+
+
+def _finish(decision: dict, packet: dict, action: dict, model_reason: str) -> dict:
+    explanation = _explain(action, packet, model_reason)
+    lines = [
         f"[ai] {packet['phase']}",
         "options:",
         *packet["options"],
-        f"program: {packet['program_text']}",
-        f"ai: {verdict}",
-        f"played: {played}",
-    ])
+    ]
+    if packet.get("opinion"):
+        lines.append(f"ai draft choice: {packet['opinion']}")
+    lines.append(explanation)
+    _emit(lines)
     updated = dict(decision)
     updated["action"] = action
-    summary = (decision.get("reasoning_summary") or "").strip()
-    updated["reasoning_summary"] = f"{summary} Check: {verdict}.".strip()
+    updated["reasoning_summary"] = explanation
     return updated
+
+
+def _explain(action: dict, packet: dict, model_reason: str) -> str:
+    """A sentence the platform can show as the agent's thinking."""
+    spoken = _usable_reason(model_reason)
+    if spoken:
+        return spoken
+    kind = action.get("type")
+    if kind == "doubles_turn":
+        return _explain_turn(action, packet.get("observation") or {})
+    if kind == "draft_pick":
+        name = _draft_name(action, packet)
+        return f"Taking {name}."
+    if kind == "select_lineup":
+        bring = ", ".join(action.get("bring") or [])
+        leads = " and ".join(action.get("leads") or [])
+        return f"Bringing {bring}, and leading {leads}."
+    return "Playing the chosen action."
+
+
+def _usable_reason(text: str) -> str:
+    if not isinstance(text, str):
+        return ""
+    cleaned = " ".join(text.split())
+    lowered = cleaned.lower()
+    blocked = ("http", "kept (", "verdict", "json", "api key", "timeout", "unreadable", "program action")
+    if any(word in lowered for word in blocked):
+        return ""
+    if len(cleaned) < 12 or len(cleaned) > 240:
+        return ""
+    if cleaned[-1] not in ".!?":
+        cleaned += "."
+    return cleaned
+
+
+def _explain_turn(action: dict, observation: dict) -> str:
+    parts = []
+    for index in (0, 1):
+        sentence = _explain_slot(action.get(f"slot_{index}") or {}, observation)
+        if sentence:
+            parts.append(sentence)
+    if not parts:
+        return "Passing the turn."
+    if len(parts) == 1:
+        text = parts[0]
+    else:
+        text = f"{parts[0]}, and {parts[1]}"
+    if text[-1] not in ".!?":
+        text += "."
+    return text[0].upper() + text[1:]
+
+
+def _explain_slot(slot: dict, observation: dict) -> str:
+    kind = slot.get("type")
+    if kind == "pass" or not kind:
+        return ""
+    if kind == "switch":
+        return f"switching to {slot.get('species') or 'the bench'}"
+    move_id = fold_species(slot.get("move_id"))
+    name = _move_name(move_id)
+    target = _target_name(slot.get("target"), observation)
+    if move_id == "fakeout":
+        foe = target or "the foe who would hit us hardest"
+        return f"Fake Out flinches {foe} before they can attack"
+    if move_id == "tailwind":
+        return "Tailwind doubles our Speed"
+    if move_id in {"protect", "detect", "spikyshield", "banefulbunker", "kingsshield", "silktrap", "burningbulwark", "obstruct"}:
+        return f"{name} blocks the damage coming in"
+    if move_id in {"followme", "ragepowder"}:
+        return f"{name} pulls both attacks onto this Pokémon"
+    if move_id in {"helpinghand", "coaching"}:
+        return f"{name} makes the partner's move stronger"
+    if move_id == "trickroom":
+        return "Trick Room reverses who moves first"
+    if target:
+        return f"{name} into {target}"
+    return name
+
+
+def _move_name(move_id: str) -> str:
+    entry = _catalog_move(move_id) or {}
+    return str(entry.get("name") or move_id)
+
+
+def _target_name(target: object, observation: dict) -> str:
+    try:
+        index = int(target) - 1
+    except (TypeError, ValueError):
+        return ""
+    if index not in (0, 1):
+        return ""
+    raw = observation.get("opponent_active_pokemon") or observation.get("opponent_active") or []
+    if isinstance(raw, dict):
+        raw = list(raw.values())
+    if not isinstance(raw, list) or index >= len(raw) or not isinstance(raw[index], dict):
+        return ""
+    if raw[index].get("fainted"):
+        return ""
+    return str(raw[index].get("species") or raw[index].get("name") or "")
+
+
+def _draft_name(action: dict, packet: dict) -> str:
+    card_id = str(action.get("card_id") or "")
+    names = packet.get("names") or {}
+    if card_id in names:
+        return names[card_id]
+    return card_id or "this card"
+
+
+def _draft_opinion(packet: dict, post) -> str:
+    """Ask which card to take before the check is shown our pick."""
+    prompt = "\n".join([
+        "Phase: draft",
+        "Choose the one card you would draft. No other pick has been made.",
+        "Legal options:",
+        *packet["options"],
+        'Reply with JSON only: {"card_id":"<one id from the list>"}',
+    ])
+    try:
+        reply = (post or _post_groq)(prompt)
+    except CheckFailed:
+        return "none"
+    parsed = _parse_json(reply)
+    if not isinstance(parsed, dict):
+        return "none"
+    legal = packet.get("legal") or set()
+    names = packet.get("names") or {}
+    card_id = str(parsed.get("card_id") or "")
+    if card_id not in legal:
+        wanted = fold_species(parsed.get("species") or card_id)
+        card_id = next(
+            (cid for cid, name in names.items() if fold_species(name) == wanted or fold_species(cid) == wanted),
+            "",
+        )
+    if card_id not in legal:
+        return "none"
+    return names.get(card_id, card_id)
 
 
 def _emit(lines: list[str]) -> None:
     sys.stdout.write("\n".join(lines) + "\n")
     sys.stdout.flush()
+
+
+def _timeout() -> float:
+    try:
+        return float(os.environ.get("LLM_TIMEOUT") or "4")
+    except ValueError:
+        return 4.0
 
 
 def _post_groq(prompt: str) -> str:
@@ -80,23 +266,31 @@ def _post_groq(prompt: str) -> str:
         raise CheckFailed("no API key")
     base = (os.environ.get("LLM_BASE_URL") or DEFAULT_BASE).rstrip("/")
     model = (os.environ.get("LLM_MODEL") or DEFAULT_MODEL).strip()
-    try:
-        timeout = float(os.environ.get("LLM_TIMEOUT") or "4")
-    except ValueError:
-        timeout = 4.0
-    body = json.dumps({
+    request_body = {
         "model": model,
         "temperature": 0,
-        "max_tokens": 400,
+        "max_tokens": 1000,
         "messages": [
             {"role": "system", "content": _RULES},
             {"role": "user", "content": prompt},
         ],
-    }).encode("utf-8")
+    }
+    if "gpt-oss" in model:
+        # Reasoning tokens count toward max_tokens. Keep them short so the
+        # JSON answer arrives inside the timeout.
+        request_body["reasoning_effort"] = "low"
+    body = json.dumps(request_body).encode("utf-8")
+    timeout = _timeout()
     request = urllib.request.Request(
         f"{base}/chat/completions",
         data=body,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            # Cloudflare rejects urllib's default client with error 1010 and
+            # Groq never sees the call.
+            "User-Agent": "groq-python/0.11.0",
+        },
         method="POST",
     )
     try:
@@ -113,7 +307,8 @@ def _post_groq(prompt: str) -> str:
     except json.JSONDecodeError as exc:
         raise CheckFailed("request failed") from exc
     message = ((payload.get("choices") or [{}])[0].get("message") or {})
-    content = message.get("content") or message.get("reasoning") or ""
+    # Only the answer. The reasoning text can quote JSON that is not the verdict.
+    content = message.get("content") or ""
     if isinstance(content, list):
         content = "".join(
             part.get("text", "") if isinstance(part, dict) else str(part) for part in content
@@ -124,8 +319,9 @@ def _post_groq(prompt: str) -> str:
 
 
 _RULES = """You check one decision in a Pokémon doubles draft match. Reply with JSON only, no markdown.
-{"verdict":"ok"} when the program action does something.
-{"verdict":"fail","failure":"<name>","replacement":<one legal action>} when it does nothing.
+{"verdict":"ok","reason":"<one sentence>"} when the program action does something.
+{"verdict":"fail","failure":"<name>","replacement":<one legal action>,"reason":"<one sentence>"} when it does nothing.
+The reason is what a player would say about the action that should be played. No scores, no mention of a program, and no mention of an error.
 
 failure is exactly one of:
 - no_damage: the chosen damaging move cannot damage its target
@@ -144,7 +340,7 @@ def _packet(decision: dict, state: dict) -> dict:
     action = decision.get("action") or {}
     phase = str(state.get("phase") or action.get("type") or "decision")
     observation = state.get("observation") or {}
-    kind, options, legal = _legal(action, state, observation)
+    kind, options, legal, names = _legal(action, state, observation)
     program_text = _describe(action)
     prompt = "\n".join([
         f"Phase: {phase}",
@@ -162,10 +358,12 @@ def _packet(decision: dict, state: dict) -> dict:
         "program": action,
         "program_text": program_text,
         "prompt": prompt,
+        "observation": observation,
+        "names": names,
     }
 
 
-def _legal(action: dict, state: dict, observation: dict) -> tuple[str, list[str], object]:
+def _legal(action: dict, state: dict, observation: dict) -> tuple[str, list[str], object, dict]:
     kind = action.get("type")
     if kind == "doubles_turn":
         template = _template(state) or {"slots": []}
@@ -178,7 +376,7 @@ def _legal(action: dict, state: dict, observation: dict) -> tuple[str, list[str]
         for index, column in enumerate(columns):
             shown = " | ".join(_describe_slot(option) for option in column) or "pass"
             lines.append(f"  slot {index}: {shown}")
-        return "doubles", lines, columns
+        return "doubles", lines, columns, {}
     if kind == "draft_pick":
         labels = {}
         for card in observation.get("available_cards") or []:
@@ -195,7 +393,7 @@ def _legal(action: dict, state: dict, observation: dict) -> tuple[str, list[str]
         if not ids and action.get("card_id"):
             ids.append(str(action["card_id"]))
         shown = " | ".join(f"{labels.get(card_id, card_id)} {card_id}" for card_id in ids)
-        return "draft", [f"  cards: {shown}"], set(ids)
+        return "draft", [f"  cards: {shown}"], set(ids), labels
     if kind == "select_lineup":
         roster = _template(state).get("roster") or action.get("bring") or []
         names = []
@@ -205,8 +403,8 @@ def _legal(action: dict, state: dict, observation: dict) -> tuple[str, list[str]
             elif isinstance(entry, dict):
                 names.append(str(entry.get("species") or entry.get("name") or ""))
         names = [name for name in names if name]
-        return "lineup", [f"  roster: {' | '.join(names)}"], names
-    return "other", [f"  { _describe(action) }"], None
+        return "lineup", [f"  roster: {' | '.join(names)}"], names, {}
+    return "other", [f"  { _describe(action) }"], None, {}
 
 
 def _template(state: dict) -> dict:
@@ -223,7 +421,7 @@ def _board_lines(observation: dict, action: dict, session_id: object) -> list[st
     lines.append("Us: " + _side(observation.get("active_pokemon")))
     lines.append("Them: " + _side(observation.get("opponent_active_pokemon") or observation.get("opponent_active")))
     for slot in (0, 1):
-        lines.append(f"Slot {slot} previous move: {_earlier_move(session_id, slot, action)}")
+        lines.append(f"Slot {slot} previous move: {previous_move(session_id, slot, observation) or 'none'}")
     return lines
 
 
@@ -246,13 +444,18 @@ def _side(raw: object) -> str:
     return ", ".join(parts)
 
 
-def _earlier_move(session_id: object, slot: int, action: dict) -> str:
-    history = list(_TURN_HISTORY.get((str(session_id or ""), slot), []))
-    choice = action.get(f"slot_{slot}") or {}
-    current = fold_species(choice.get("move_id")) if choice.get("type") == "move" else ""
-    if history and current and history[-1] == current:
-        history = history[:-1]
-    return history[-1] if history else "none"
+def _drops_turn_one_fake_out(program: dict, replacement: dict, observation: dict) -> bool:
+    """A connecting turn-1 Fake Out is not something the check may take away."""
+    if int(observation.get("turn") or 1) > 1 or program.get("type") != "doubles_turn":
+        return False
+    for key in ("slot_0", "slot_1"):
+        old = program.get(key) or {}
+        new = replacement.get(key) or {}
+        if fold_species(old.get("move_id")) != "fakeout" or old.get("type") != "move":
+            continue
+        if fold_species(new.get("move_id")) != "fakeout" or new.get("type") != "move":
+            return True
+    return False
 
 
 def _accept(replacement: object, packet: dict) -> dict | None:

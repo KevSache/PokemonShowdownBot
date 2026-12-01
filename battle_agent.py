@@ -92,10 +92,12 @@ HELPING = {"helpinghand", "coaching"}
 # These moves fail, or do nothing useful, unless another of our Pokémon is on the field.
 NEEDS_ALLY = HELPING | {"followme", "ragepowder", "afteryou", "allyswitch", "aromaticmist", "holdhands", "decorate"}
 ALLY_BENEFIT = HELPING | {"pollenpuff", "healpulse", "lifedew", "junglehealing"}
-# Spread moves that also hit the ally. Most other target-0 attacks hit only the two foes.
+# Spread moves that also hit the ally, used when cache/moves.json is missing.
+# Most other target-0 attacks hit only the two foes.
 ALLY_HIT_SPREAD = {
     "earthquake", "magnitude", "bulldoze", "surf", "discharge", "sludgewave",
-    "lavaplume", "boomburst", "explosion", "selfdestruct", "paraboliccharge", "clangingscales",
+    "lavaplume", "boomburst", "explosion", "selfdestruct", "paraboliccharge",
+    "brutalswing", "petalblizzard", "mistyexplosion", "sparklingaria",
 }
 # Spread moves that hit both opposing Pokémon. A single-target move is aimed at
 # one of them; these reach this slot whenever the foe acts.
@@ -121,6 +123,10 @@ TYPE_IMMUNE = {
     "fire": {"flashfire", "wellbakedbody"},
     "grass": {"sapsipper"},
 }
+# Abilities that turn the user's Normal-type moves into this type at 1.2x power.
+ATE_ABILITIES = {"pixilate": "fairy", "aerilate": "flying", "refrigerate": "ice", "galvanize": "electric"}
+# The middle of Showdown's 85-100% damage roll.
+DAMAGE_ROLL = 0.925
 
 
 def fold_species(value: object) -> str:
@@ -267,7 +273,7 @@ def _known_card(mon: dict | None) -> dict | None:
     return found if isinstance(found, dict) else None
 
 
-def _listed_moves(raw: object) -> list[dict]:
+def _listed_moves(raw: object, *, keep_status: bool = False) -> list[dict]:
     if isinstance(raw, dict):
         raw = list(raw.values())
     if not isinstance(raw, list) or not raw:
@@ -283,7 +289,9 @@ def _listed_moves(raw: object) -> list[dict]:
             name = ""
         record = _catalog_move(name)
         key = fold_species((record or {}).get("id") or (record or {}).get("name") or name)
-        if not record or (float(record.get("base_power") or 0) <= 0 and key not in PERCENT_HP_MOVES):
+        if not record:
+            continue
+        if float(record.get("base_power") or 0) <= 0 and key not in PERCENT_HP_MOVES and not keep_status:
             continue
         if key in seen:
             continue
@@ -463,6 +471,56 @@ def effectiveness(attack_type: str, defender_types: list[str]) -> float:
     return multiplier
 
 
+def _type_effect(move_id: str, move_type: str, defender_types: list[str]) -> float:
+    """Type chart multiplier for this move, including Freeze-Dry's hit on Water."""
+    effect = effectiveness(move_type, defender_types)
+    if fold_species(move_id) == "freezedry" and "water" in (defender_types or ["normal"]):
+        # The chart has Ice at 0.5x into Water; Freeze-Dry is 2x there instead.
+        effect *= 4
+    return effect
+
+
+def _move_as_used(attacker: dict | None, move_id: str, move_type: str, power: float, observation: dict | None) -> tuple[str, float]:
+    """Type and power the move really has for this user in the current weather.
+
+    Weather Ball doubles and takes the weather's type. Pixilate, Aerilate,
+    Refrigerate, and Galvanize turn a Normal move into their type at 1.2x.
+    """
+    if fold_species(move_id) == "weatherball":
+        weather = blob((observation or {}).get("weather"))
+        for words, typing in ((("sun", "desolate"), "fire"), (("rain", "primordial"), "water"), (("sand",), "rock"), (("snow", "hail"), "ice")):
+            if any(word in weather for word in words):
+                return typing, power * 2
+        return move_type, power
+    changed = ATE_ABILITIES.get(ability_of(attacker))
+    if changed and move_type == "normal":
+        return changed, power * 1.2
+    return move_type, power
+
+
+def _move_effect(attacker: dict | None, move: dict, defender_types: list[str]) -> float:
+    """Type chart multiplier of a listed move from this attacker, outside of weather."""
+    move_id = str(move.get("id") or move.get("name") or "")
+    move_type, _ = _move_as_used(attacker, move_id, str(move.get("type") or ""), float(move.get("base_power") or 0), None)
+    return _type_effect(move_id, move_type, defender_types)
+
+
+def _move_target(move_id: object) -> str:
+    """Showdown's target class for a move, such as ``alladjacent``, or blank when unknown."""
+    entry = _showdown_moves().get(fold_species(move_id))
+    if not isinstance(entry, dict):
+        return ""
+    return fold_species(entry.get("target"))
+
+
+def _hits_partner(move_id: object) -> bool:
+    """A target-0 attack that also strikes our other active Pokémon."""
+    target = _move_target(move_id)
+    if target:
+        return target == "alladjacent"
+    return fold_species(move_id) in ALLY_HIT_SPREAD
+
+
 def _as_int(value: object) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -558,9 +616,12 @@ def _paradox_stat(mon: dict | None) -> str:
     return best
 
 
-def battle_stat(mon: dict | None, stat: str) -> float:
+def battle_stat(mon: dict | None, stat: str, *, ignore_stages: bool = False) -> float:
     if not mon:
         return float(level_50_stat(80))
+    if ignore_stages and mon.get("boosts"):
+        mon = dict(mon)
+        mon["boosts"] = {}
     value = _plain_stat(mon, stat)
     if _paradox_stat(mon) == stat:
         value *= 1.5 if stat == "spe" else 1.3
@@ -638,17 +699,264 @@ def side_has(conditions: object, name: str) -> bool:
     return name in blob(conditions).replace(" ", "").replace("_", "")
 
 
+def _turn_number(observation: dict | None) -> int:
+    return int((observation or {}).get("turn") or 1)
+
+
+# Session -> (turn our Tailwind was clicked, last turn it is still up). The
+# platform sometimes omits the side condition, and a second Tailwind does nothing.
+_OUR_TAILWIND: dict[str, tuple[int, int]] = {}
+
+
+def _lists_conditions_without(conditions: object, name: str) -> bool:
+    """The side's conditions are listed, and this one is not among them."""
+    if not conditions or not isinstance(conditions, (list, dict)):
+        return False
+    return not side_has(conditions, name)
+
+
+def _tailwind_up(observation: dict | None, *, opponent: bool = False) -> bool:
+    """True when Tailwind is already active for this side.
+
+    Our own click is remembered for the three turns after it, unless the
+    observation lists our side conditions without Tailwind: then it failed,
+    for example because Fake Out flinched the user.
+    """
+    if not observation:
+        return False
+    key = "opponent_side_conditions" if opponent else "side_conditions"
+    if side_has(observation.get(key), "tailwind"):
+        return True
+    if opponent:
+        return False
+    remembered = _OUR_TAILWIND.get(_session_key(observation))
+    if not remembered:
+        return False
+    clicked, last = remembered
+    if not clicked < _turn_number(observation) <= last:
+        return False
+    return not _lists_conditions_without(observation.get(key), "tailwind")
+
+
+# (session, "us"|"foe", slot) -> {turn: species that occupied the slot when the turn was chosen}.
+# Fake Out works when this species was not there on the previous turn.
+_OCCUPANTS: dict[tuple, dict[int, str]] = {}
+# Session -> screen id -> (turn it was clicked, last turn it is still up).
+_OUR_SCREENS: dict[str, dict[str, tuple[int, int]]] = {}
+
+
+def _note_occupants(observation: dict, actives: list, foes: list) -> None:
+    """Remember who was on the field when this turn was chosen.
+
+    A switch is recorded as the Pokémon that left, not the one that came in,
+    so the new Pokémon's first action next turn still has Fake Out.
+    """
+    session = _session_key(observation)
+    if not session:
+        return
+    turn = _turn_number(observation)
+    for side, mons in (("us", actives), ("foe", foes)):
+        for slot, mon in enumerate(list(mons)[:2]):
+            species = "" if not mon or is_fainted(mon) else _species_key(mon)
+            history = _OCCUPANTS.setdefault((session, side, slot), {})
+            history[turn] = species
+            for old in sorted(history)[:-3]:
+                del history[old]
+
+
+def _find_slot(observation: dict, mon: dict | None, side: str) -> int | None:
+    species = _species_key(mon)
+    if not species:
+        return None
+    keys = ("active_pokemon",) if side == "us" else ("opponent_active_pokemon", "opponent_active")
+    for key in keys:
+        raw = (observation or {}).get(key) or []
+        if isinstance(raw, dict):
+            raw = list(raw.values())
+        if not isinstance(raw, list):
+            continue
+        for index, entry in enumerate(raw):
+            if isinstance(entry, dict) and _species_key(entry) == species and not is_fainted(entry):
+                return index
+    return None
+
+
+def _fake_out_ready(observation: dict | None, actor: dict | None, *, slot: int | None = None, side: str = "us") -> bool:
+    """Fake Out connects on the first turn this Pokémon can act after it enters."""
+    if not actor or is_fainted(actor):
+        return False
+    if _turn_number(observation) <= 1:
+        return True
+    # Our side only clicks Fake Out on turn 1. A later switch-in was still
+    # taking it, and the move does not flinch once that Pokémon has acted.
+    if side == "us":
+        return False
+    session = _session_key(observation)
+    if not session:
+        return False
+    if slot is None:
+        slot = _find_slot(observation or {}, actor, side)
+    if slot is None:
+        return False
+    history = _OCCUPANTS.get((session, side, slot)) or {}
+    turn = _turn_number(observation)
+    earlier = [past for past in history if past < turn]
+    if not earlier:
+        return False
+    return history[max(earlier)] != _species_key(actor)
+
+
+def _note_our_screens(observation: dict, actives: list, action: dict) -> None:
+    session = _session_key(observation)
+    if not session:
+        return
+    turn = _turn_number(observation)
+    stored = _OUR_SCREENS.setdefault(session, {})
+    for slot, key in ((0, "slot_0"), (1, "slot_1")):
+        choice = action.get(key) or {}
+        move = fold_species(choice.get("move_id")) if choice.get("type") == "move" else ""
+        if move not in {"reflect", "lightscreen", "auroraveil"}:
+            continue
+        user = actives[slot] if slot < len(actives) else None
+        # Light Clay makes a screen last eight turns. The turn it is set counts.
+        duration = 8 if item_of(user) == "lightclay" else 5
+        stored[move] = (turn, turn + duration - 1)
+
+
+def _screen_up(observation: dict | None, name: str) -> bool:
+    if not observation:
+        return False
+    if side_has(observation.get("side_conditions"), name):
+        return True
+    remembered = (_OUR_SCREENS.get(_session_key(observation)) or {}).get(name)
+    if not remembered:
+        return False
+    clicked, last = remembered
+    if not clicked < _turn_number(observation) <= last:
+        return False
+    return not _lists_conditions_without(observation.get("side_conditions"), name)
+
+
+def _note_our_tailwind(observation: dict, action: dict) -> None:
+    session = _session_key(observation)
+    if not session:
+        return
+    used = any(
+        (action.get(key) or {}).get("type") == "move"
+        and fold_species((action.get(key) or {}).get("move_id")) == "tailwind"
+        for key in ("slot_0", "slot_1")
+    )
+    if used:
+        # Tailwind lasts the turn it is set and the three after it.
+        turn = _turn_number(observation)
+        _OUR_TAILWIND[session] = (turn, turn + 3)
+
+
+def _outspeeds(mine: float, theirs: float, observation: dict | None) -> bool:
+    """True when the first speed moves first in one priority bracket. Ties do not."""
+    if mine == theirs:
+        return False
+    if _trick_room_up(observation or {}):
+        return mine < theirs
+    return mine > theirs
+
+
 def speed(mon: dict | None, tailwind: bool) -> float:
     value = battle_stat(mon, "spe")
     if item_of(mon) == "choicescarf":
         value *= 1.5
-    return value * 2 if tailwind else value
+    if tailwind:
+        value *= 2
+    if _major_status(mon) == "par":
+        value *= 0.5
+    return value
+
+
+_STATUS_NAMES = {
+    "brn": "brn", "burn": "brn", "burned": "brn",
+    "par": "par", "paralysis": "par", "paralyzed": "par",
+    "slp": "slp", "sleep": "slp", "asleep": "slp",
+    "frz": "frz", "freeze": "frz", "frozen": "frz",
+    "psn": "psn", "poison": "psn", "poisoned": "psn",
+    "tox": "tox", "toxic": "tox",
+}
+
+
+def _major_status(mon: dict | None) -> str:
+    """Non-volatile status: brn, par, slp, frz, psn, or tox."""
+    if not isinstance(mon, dict):
+        return ""
+    raw = mon.get("status")
+    if isinstance(raw, dict):
+        raw = raw.get("id") or raw.get("name") or ""
+    if raw in (None, "", "none", "healthy"):
+        raw = ""
+    if not raw and isinstance(mon.get("condition"), str):
+        parts = mon["condition"].split()
+        if len(parts) >= 2:
+            raw = parts[-1]
+    return _STATUS_NAMES.get(fold_species(raw), "")
+
+
+def _statused(mon: dict | None) -> bool:
+    """A major status, or a Flame Orb that will burn the holder."""
+    return bool(_major_status(mon)) or item_of(mon) == "flameorb"
+
+
+def _is_burned(mon: dict | None) -> bool:
+    if _major_status(mon) == "brn":
+        return True
+    return item_of(mon) == "flameorb" and not _major_status(mon)
+
+
+def _guts_active(mon: dict | None) -> bool:
+    return ability_of(mon) == "guts" and _statused(mon)
+
+
+def _immobilized(mon: dict | None) -> bool:
+    """Sleep and freeze skip the turn, so this Pokémon is not a threat."""
+    return _major_status(mon) in {"slp", "frz"}
+
+
+def _at_full_hp(mon: dict | None) -> bool:
+    return bool(mon) and not is_fainted(mon) and hp_fraction(mon) >= 0.999
+
+
+def _move_entry(move_id: object) -> dict:
+    entry = _showdown_moves().get(fold_species(move_id))
+    return entry if isinstance(entry, dict) else {}
+
+
+def _move_flags(move_id: object) -> dict:
+    flags = _move_entry(move_id).get("flags") or {}
+    return flags if isinstance(flags, dict) else {}
+
+
+def _powder_immune(mon: dict | None) -> bool:
+    if not mon:
+        return False
+    if "grass" in mon_types(mon):
+        return True
+    return ability_of(mon) == "overcoat" or item_of(mon) == "safetygoggles"
+
+
+def _burn_immune(mon: dict | None) -> bool:
+    if "fire" in mon_types(mon):
+        return True
+    return ability_of(mon) in {"flashfire", "wellbakedbody", "waterveil", "waterbubble", "thermalexchange", "goodasgold"}
+
+
+def _paralysis_immune(mon: dict | None) -> bool:
+    types = mon_types(mon)
+    if "electric" in types or "ground" in types:
+        return True
+    return ability_of(mon) in {"limber", "voltabsorb", "lightningrod", "motordrive"}
 
 
 def offense_against(mon: dict, foe: dict) -> float:
     moves = moves_for(mon)
     if moves:
-        return max(effectiveness(str(move.get("type") or ""), mon_types(foe)) for move in moves)
+        return max(_move_effect(mon, move, mon_types(foe)) for move in moves)
     types = mon_types(mon)
     if not types:
         return 1.0
@@ -658,7 +966,7 @@ def offense_against(mon: dict, foe: dict) -> float:
 def defense_against(mon: dict, foe: dict) -> float:
     moves = moves_for(foe)
     if moves:
-        hit = max(effectiveness(str(move.get("type") or ""), mon_types(mon)) for move in moves)
+        hit = max(_move_effect(foe, move, mon_types(mon)) for move in moves)
         if hit == 0:
             return 2.0
         return 1.0 / hit
@@ -953,8 +1261,12 @@ def _update_pool_log(csv_path: Path, session_id: str, observed: dict[str, dict])
             sessions = store.setdefault("sessions", {})
             session = sessions.setdefault(session_id, {"cards": {}})
             cards = session.setdefault("cards", {})
+            before = json.dumps(cards, sort_keys=True)
             for key, card in observed.items():
                 cards[key] = card if key not in cards else _richer_card(cards[key], card)
+            if json.dumps(cards, sort_keys=True) == before and csv_path.exists():
+                # Later picks usually show the same pool. Skip rewriting both files.
+                return
             store_path.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
             _write_pool_csv(csv_path, sessions)
         finally:
@@ -1039,7 +1351,8 @@ def choose_draft(state: dict) -> dict | None:
     ``games / (1 - (win_rate - 0.1))`` from ``draft_prior.json``. A pair that
     has shared a squad in at least 80 games also adds that game count, so a
     core the format keeps playing is completed even when its win rate is ordinary.
-    A card with no record scores 0 and loses to any card that has one.
+    Base Speed adds ``DRAFT_SPEED_WEIGHT`` per point, so the faster card wins
+    when the records are close.
     """
     record_draft_pool(state)
     options = _draft_options(state)
@@ -1174,7 +1487,93 @@ def _draft_score(species: str, owned: list[str], foes: list[str] | None = None) 
         if games >= SYNERGY_GAMES:
             score += games
     score += _matchup_bonus(species, owned, foes or [])
+    score += _deny_bonus(species, foes or [])
+    score += _role_bonus(species, owned)
+    score += _draft_speed_term(species, owned, foes or [])
     return score
+
+
+# Points per point of base Speed. The pool spans about 115 base Speed, so the
+# whole range is worth roughly a quarter of a well-sampled species record
+# (600-1300 points). Speed breaks a close record without overriding a clearly
+# better one. Under Trick Room the term is measured from base 80, so a slow
+# card gains what a fast card loses.
+DRAFT_SPEED_WEIGHT = 2.0
+# Half of the pair record. Denying a core the opponent has started is worth
+# taking, and finishing that core on our own side is still worth the full record.
+DENY_WEIGHT = 0.5
+# Once per role this roster does not already have.
+ROLE_BONUS = 70.0
+_SPEED_ROLE = SPEED_CONTROL | {"icywind", "electroweb"}
+
+
+def _card_move_ids(species: str) -> set[str]:
+    """Move ids on the draft card, including status moves the damage list drops."""
+    card = _known_card({"species": species}) or {}
+    return {fold_species(move) for move in card.get("moves") or [] if fold_species(move)}
+
+
+def _knows_move(species: str, move_id: str) -> bool:
+    if move_id in _card_move_ids(species):
+        return True
+    return any(
+        fold_species(move.get("id") or move.get("name")) == move_id
+        for move in moves_for(_board_mon(species))
+    )
+
+
+def _draft_speed_term(species: str, owned: list[str], foes: list[str]) -> float:
+    """Fast cards score more. A Trick Room team, or a Trick Room opponent, wants slow ones."""
+    spe = base_stat(_board_mon(species), "spe")
+    our_room = _knows_move(species, "trickroom") or any(_knows_move(mate, "trickroom") for mate in owned)
+    their_room = any(_knows_move(foe, "trickroom") for foe in foes)
+    if our_room:
+        return DRAFT_SPEED_WEIGHT * (80 - spe)
+    if their_room:
+        return DRAFT_SPEED_WEIGHT * 0.5 * (80 - spe)
+    return DRAFT_SPEED_WEIGHT * spe
+
+
+def _card_roles(species: str) -> set[str]:
+    """Speed control, Fake Out, redirection, and Intimidate. The jobs a draft leaves open."""
+    mon = _board_mon(species)
+    roles = set()
+    if ability_of(mon) == "intimidate":
+        roles.add("intimidate")
+    move_ids = _card_move_ids(species) or {
+        fold_species(move.get("id") or move.get("name")) for move in moves_for(mon)
+    }
+    for move_id in move_ids:
+        if move_id == "fakeout":
+            roles.add("fakeout")
+        elif move_id in REDIRECT:
+            roles.add("redirect")
+        elif move_id in _SPEED_ROLE:
+            roles.add("speed")
+    return roles
+
+
+def _role_bonus(species: str, owned: list[str]) -> float:
+    covered: set[str] = set()
+    for mate in owned:
+        covered |= _card_roles(mate)
+    return ROLE_BONUS * len(_card_roles(species) - covered)
+
+
+def _deny_bonus(species: str, foes: list[str]) -> float:
+    """How much this card would complete a core on the opponent's roster."""
+    total = 0.0
+    for foe in foes:
+        if fold_species(foe) == fold_species(species):
+            continue
+        pair = _prior_row("pairs", _pair_key(species, foe))
+        if not pair:
+            continue
+        games = int(pair.get("games") or 0)
+        total += usage_score(games, pair.get("win_rate"))
+        if games >= SYNERGY_GAMES:
+            total += games
+    return DENY_WEIGHT * total
 
 
 def _matchup_bonus(species: str, owned: list[str], foes: list[str]) -> float:
@@ -1274,10 +1673,12 @@ def _draft_options(state: dict) -> list[dict]:
     return list(described.values())
 
 
-def battle_action(state: dict) -> dict | None:
+def battle_action(state: dict, *, commit: bool = True) -> dict | None:
     """Build a ``play_action`` call for a draft pick, Team Preview, or a doubles turn.
 
     Returns None while it is not our decision, and for a singles battle.
+    With ``commit=False`` the doubles turn is not remembered yet, so a later
+    review can replace it before ``commit_action`` records what was sent.
     """
     phase = state.get("phase")
     if phase not in {"draft", "team_preview", "moving"}:
@@ -1300,7 +1701,7 @@ def battle_action(state: dict) -> dict | None:
     elif template.get("type") == "doubles_turn" or observation.get("is_doubles", phase == "moving"):
         turn_observation = dict(observation)
         turn_observation["_session_id"] = state.get("session_id")
-        action = choose_doubles_turn(turn_observation, template)
+        action = choose_doubles_turn(turn_observation, template, commit=commit)
         summary = _turn_summary(action)
     else:
         return None
@@ -1310,6 +1711,30 @@ def battle_action(state: dict) -> dict | None:
         "action": action,
         "reasoning_summary": summary,
     }
+
+
+def commit_action(state: dict, action: dict | None) -> None:
+    """Remember the doubles action that is actually sent.
+
+    Protect history, our Tailwind, and the opponent-Protect watch all read
+    this on later turns, so it must be the final action, not the scorer's.
+    """
+    if not isinstance(action, dict) or action.get("type") != "doubles_turn":
+        return
+    observation = dict((state or {}).get("observation") or {})
+    observation["_session_id"] = (state or {}).get("session_id")
+    legal = ((state or {}).get("legal_actions") or {}).get("actions") or []
+    template = ((legal[0].get("input") or {}).get("action")) or {} if legal else {}
+    slots = list(template.get("slots") or [])
+    _commit_turn(observation, _active_pair(observation, slots), _foe_pair(observation), action)
+
+
+def _commit_turn(observation: dict, actives: list[dict | None], foes: list[dict], action: dict) -> None:
+    _remember_turn(observation, actives, action)
+    _note_our_tailwind(observation, action)
+    _note_our_screens(observation, actives, action)
+    _note_occupants(observation, actives, foes)
+    _store_protect_watch(observation, actives, foes, action)
 
 
 def _species_key(mon: dict | None) -> str:
@@ -1325,7 +1750,7 @@ def _move_hit(attacker: dict, defender: dict, move: dict, observation: dict | No
         str(move.get("type") or ""),
         str(move.get("category") or ""),
         float(move.get("base_power") or 0),
-        float(move.get("accuracy") or 1),
+        1.0,
         observation,
         None,
         move_id=str(move.get("id") or move.get("name") or ""),
@@ -1344,7 +1769,7 @@ def _can_check(attacker: dict, defender: dict, observation: dict) -> bool:
     for move in moves_for(attacker):
         if _move_hit(attacker, defender, move, observation) < CHECK_FRACTION:
             continue
-        priority = int(move.get("priority") or 0)
+        priority = _priority_from_move(attacker, move, observation)
         incoming = _preemptive_hit(defender, attacker, priority, observation)
         if incoming is not None and incoming[0] >= 1:
             continue
@@ -1386,7 +1811,7 @@ def _can_land(mon: dict, target: dict, active_foes: list[dict], observation: dic
     for move in moves_for(mon):
         if _move_hit(mon, target, move, observation) < CHECK_FRACTION:
             continue
-        priority = int(move.get("priority") or 0)
+        priority = _priority_from_move(mon, move, observation)
         if _faint_chance_before_move(mon, priority, live, observation) < 1:
             return True
     return False
@@ -1501,7 +1926,44 @@ def _prepare_checks(observation: dict) -> None:
     observation["_checks"] = {"locks": locks, "ours": ours}
 
 
-def choose_doubles_turn(observation: dict, template: dict) -> dict:
+def _prefer_switch_after_protect(
+    choices: list[dict],
+    active: dict | None,
+    foes: list[dict],
+    observation: dict,
+    bench: dict[str, dict],
+    solo: dict[int, float],
+) -> None:
+    """After Protect stopped a knockout, switch if a safe Pokémon is in the back.
+
+    A safe switch scores above every attack. An immunity scores above a resist.
+    A switch the same move would knock out stays below the attack, and Protect
+    has already been scored too low to be clicked again.
+    """
+    if not active or is_fainted(active) or not choices:
+        return
+    slot = int(choices[0].get("slot") or 0)
+    if not _just_protected(observation, slot) or _pressure(active, foes, observation) < 1:
+        return
+    attacks = [
+        solo[id(choice)]
+        for choice in choices
+        if choice["kind"] == "move" and (choice.get("info") or {}).get("move_id") not in PROTECT
+    ]
+    ceiling = max(attacks) if attacks else 0.0
+    for choice in choices:
+        if choice["kind"] != "switch":
+            continue
+        incoming = bench.get(fold_species(choice.get("species"))) or {"species": choice.get("species")}
+        lift = _after_protect_switch(incoming, active, foes, observation, slot)
+        if lift <= 0:
+            if solo[id(choice)] >= ceiling:
+                solo[id(choice)] = ceiling - 1
+            continue
+        solo[id(choice)] = ceiling + lift
+
+
+def choose_doubles_turn(observation: dict, template: dict, *, commit: bool = True) -> dict:
     """Choose a legal action for both active slots.
 
     Every combination of the two slots' offered options is scored. Two
@@ -1523,39 +1985,38 @@ def choose_doubles_turn(observation: dict, template: dict) -> dict:
     for choices, active in zip(parsed, actives):
         for choice in choices:
             solo[id(choice)] = _score_choice(choice, active, foes, observation, bench)
+        _prefer_switch_after_protect(choices, active, foes, observation, bench, solo)
+    _keep_stronger_protect(parsed, solo, observation, actives)
 
     best_score = None
     best_key = None
     best_pair = None
-    for first, second in product(parsed[0], parsed[1]):
-        if first["kind"] == "pass" and second["kind"] == "pass":
-            continue
-        if (
-            first["kind"] == "switch"
-            and second["kind"] == "switch"
-            and fold_species(first.get("species")) == fold_species(second.get("species"))
-        ):
-            continue
-        actor_a = _resulting(first, actives[0], bench)
-        actor_b = _resulting(second, actives[1], bench)
-        _attach_actor(first, actor_a)
-        _attach_actor(second, actor_b)
-        score = solo[id(first)] + solo[id(second)]
-        score += _synergy(first, second)
-        score -= _friendly_fire(first, actor_b, observation)
-        score -= _friendly_fire(second, actor_a, observation)
-        # Helping Hand, Follow Me, and the other ally moves do nothing when the
-        # other slot is empty. A switch brings that Pokémon in before moves, so
-        # the move is still allowed next to a switch.
-        if _folded_move(first) in NEEDS_ALLY and is_fainted(actor_b):
-            score -= 400
-        if _folded_move(second) in NEEDS_ALLY and is_fainted(actor_a):
-            score -= 400
-        key = (_choice_key(first), _choice_key(second))
-        if best_score is None or score > best_score or (score == best_score and key < best_key):
-            best_score = score
-            best_key = key
-            best_pair = (first, second)
+    for block_shared_fake_out in (True, False):
+        for first, second in product(parsed[0], parsed[1]):
+            if _rejected_pair(first, second, block_shared_fake_out):
+                continue
+            actor_a = _resulting(first, actives[0], bench)
+            actor_b = _resulting(second, actives[1], bench)
+            _attach_actor(first, actor_a)
+            _attach_actor(second, actor_b)
+            score = solo[id(first)] + solo[id(second)]
+            score += _synergy(first, second, actor_a, actor_b, foes, observation)
+            score -= _friendly_fire(first, actor_b, observation)
+            score -= _friendly_fire(second, actor_a, observation)
+            # Helping Hand, Follow Me, and the other ally moves do nothing when the
+            # other slot is empty. A switch brings that Pokémon in before moves, so
+            # the move is still allowed next to a switch.
+            if _folded_move(first) in NEEDS_ALLY and is_fainted(actor_b):
+                score -= 400
+            if _folded_move(second) in NEEDS_ALLY and is_fainted(actor_a):
+                score -= 400
+            key = (_choice_key(first), _choice_key(second))
+            if best_score is None or score > best_score or (score == best_score and key < best_key):
+                best_score = score
+                best_key = key
+                best_pair = (first, second)
+        if best_pair is not None:
+            break
     if best_pair is None:
         best_pair = ({"kind": "pass"}, {"kind": "pass"})
     action = {
@@ -1563,9 +2024,81 @@ def choose_doubles_turn(observation: dict, template: dict) -> dict:
         "slot_0": _choice_payload(best_pair[0]),
         "slot_1": _choice_payload(best_pair[1]),
     }
-    _remember_turn(observation.get("_session_id"), action)
-    _store_protect_watch(observation, actives, foes, action)
+    if commit:
+        _commit_turn(observation, actives, foes, action)
     return action
+
+
+def _only_two_remain(observation: dict, actives: list) -> bool:
+    """True when these two are the last living Pokémon on our side.
+
+    The roster is the brought four. Once only the two on the field are left,
+    both of them Protecting spends the turn with nobody attacking.
+    """
+    pools: list = []
+    saw_roster = False
+    for key in ("team", "your_roster"):
+        raw = observation.get(key)
+        if isinstance(raw, list) and raw:
+            saw_roster = True
+            pools.extend(raw)
+    if not saw_roster:
+        return False
+    seen: set[str] = set()
+    living = 0
+    for mon in list(pools) + list(actives):
+        if not isinstance(mon, dict):
+            continue
+        key = _species_key(mon)
+        if not key or key in seen or is_fainted(mon):
+            continue
+        seen.add(key)
+        living += 1
+    return living == 2
+
+
+def _keep_stronger_protect(parsed: list[list[dict]], solo: dict[int, float], observation: dict, actives: list) -> None:
+    """With two Pokémon left, only the higher Protect score is allowed to click it."""
+    if len(parsed) < 2 or not _only_two_remain(observation, actives):
+        return
+    scores: list[float | None] = []
+    for choices in parsed[:2]:
+        protect_score = None
+        for choice in choices:
+            if _folded_move(choice) in PROTECT:
+                score = solo[id(choice)]
+                protect_score = score if protect_score is None else max(protect_score, score)
+        scores.append(protect_score)
+    if scores[0] is None or scores[1] is None:
+        return
+    if scores[0] == scores[1]:
+        alternatives = []
+        for choices in parsed[:2]:
+            others = [solo[id(choice)] for choice in choices if _folded_move(choice) not in PROTECT]
+            alternatives.append(max(others) if others else float("-inf"))
+        weaker = 0 if alternatives[0] >= alternatives[1] else 1
+    else:
+        weaker = 0 if scores[0] < scores[1] else 1
+    kept = [choice for choice in parsed[weaker] if _folded_move(choice) not in PROTECT]
+    if kept:
+        parsed[weaker] = kept
+
+
+def _rejected_pair(first: dict, second: dict, block_shared_fake_out: bool) -> bool:
+    if first["kind"] == "pass" and second["kind"] == "pass":
+        return True
+    if (
+        first["kind"] == "switch"
+        and second["kind"] == "switch"
+        and fold_species(first.get("species")) == fold_species(second.get("species"))
+    ):
+        return True
+    if not block_shared_fake_out:
+        return False
+    if _folded_move(first) != "fakeout" or _folded_move(second) != "fakeout":
+        return False
+    target = int(first.get("target") or 0)
+    return target > 0 and target == int(second.get("target") or 0)
 
 
 def _slot_choices(slot: dict, fallback: int, observation: dict) -> list[dict]:
@@ -1639,7 +2172,12 @@ def _merge_move(index: int, option: dict, observation: dict) -> dict:
     accuracy = float(accuracy)
     if accuracy > 1:
         accuracy /= 100.0
-    priority = option.get("priority", observed.get("priority", catalog.get("priority"))) or 0
+    priority = option.get("priority")
+    if priority is None:
+        priority = observed.get("priority")
+    if not priority:
+        priority = catalog.get("priority") or 0
+    priority = int(priority or 0)
     move_type = _move_type(option) or _move_type(observed) or str(catalog.get("type") or "").lower()
     return {
         "move_id": move_id,
@@ -1714,11 +2252,11 @@ def _score_choice(choice: dict, active: dict | None, foes: list[dict], observati
         return 0.0
     if choice["kind"] == "switch":
         incoming = bench.get(fold_species(choice.get("species"))) or {"species": choice.get("species")}
-        return _score_switch(incoming, active, foes, observation)
+        return _score_switch(incoming, active, foes, observation, int(choice.get("slot") or 0))
     info = choice.get("info") or {}
     if info.get("move_id") in PROTECT:
         return _score_protect(active or {}, foes, observation, int(choice.get("slot") or 0))
-    return _score_move(choice["info"], choice["target"], active or {}, foes, observation)
+    return _score_move(choice["info"], choice["target"], active or {}, foes, observation, int(choice.get("slot") or 0))
 
 
 def _without_negative_boosts(mon: dict) -> dict:
@@ -1794,22 +2332,124 @@ def _switch_battle_value(mon: dict | None, foes: list[dict], observation: dict, 
     typing = average_matchup(mon, foes, "offense") + average_matchup(mon, foes, "defense")
     speed_bonus = 0.0
     if after_ko:
-        our_tail = side_has(observation.get("side_conditions"), "tailwind")
-        foe_tail = side_has(observation.get("opponent_side_conditions"), "tailwind")
+        our_tail = _tailwind_up(observation)
+        foe_tail = _tailwind_up(observation, opponent=True)
         our_speed = speed(mon, our_tail)
         for foe in foes:
-            if is_fainted(foe) or our_speed <= speed(foe, foe_tail):
+            if is_fainted(foe) or not _outspeeds(our_speed, speed(foe, foe_tail), observation):
                 continue
             speed_bonus += 24 if hp_fraction(foe) <= 0.6 else 8
     return dealt - 55 * taken + speed_bonus + typing * 6
 
 
-def _score_switch(incoming: dict, current: dict | None, foes: list[dict], observation: dict) -> float:
+# Weather and terrain that begin when the Pokémon switches in.
+_SWITCH_FIELDS = {
+    "drizzle": ("weather", "rain"),
+    "drought": ("weather", "sun"),
+    "sandstream": ("weather", "sand"),
+    "snowwarning": ("weather", "snow"),
+    "grassysurge": ("terrain", "grassyterrain"),
+    "electricsurge": ("terrain", "electricterrain"),
+    "psychicsurge": ("terrain", "psychicterrain"),
+    "mistysurge": ("terrain", "mistyterrain"),
+}
+
+
+def _field_already_up(observation: dict | None, kind: str, name: str) -> bool:
+    if kind == "terrain":
+        return _terrain(observation) == name
+    text = blob((observation or {}).get("weather"))
+    if name == "rain":
+        return "rain" in text
+    if name == "sun":
+        return "sun" in text or "sunny" in text
+    if name == "sand":
+        return "sand" in text
+    if name == "snow":
+        return "snow" in text or "hail" in text
+    return False
+
+
+def _observation_with_field(observation: dict | None, kind: str, name: str) -> dict:
+    updated = dict(observation or {})
+    if kind == "weather":
+        updated["weather"] = name
+    else:
+        updated["terrain"] = name
+    return updated
+
+
+def _best_hit_under(attacker: dict | None, defender: dict | None, observation: dict | None) -> float:
+    """Best damaging hit, with this observation's weather and terrain applied."""
+    if not attacker or not defender or is_fainted(attacker) or is_fainted(defender):
+        return 0.0
+    moves = moves_for(attacker)
+    if not moves:
+        return 0.55 * offense_against(attacker, defender)
+    best = 0.0
+    for move in moves:
+        best = max(best, _hit_fraction(
+            attacker,
+            defender,
+            str(move.get("type") or ""),
+            str(move.get("category") or ""),
+            float(move.get("base_power") or 0),
+            1.0,
+            observation,
+            None,
+            move_id=str(move.get("id") or move.get("name") or ""),
+        ))
+    return best
+
+
+def _side_pressure(attackers: list[dict], defenders: list[dict], observation: dict | None) -> float:
+    total = 0.0
+    for attacker in attackers:
+        for defender in defenders:
+            total += _best_hit_under(attacker, defender, observation)
+    return total
+
+
+def field_switch_advantage(incoming: dict | None, observation: dict | None, foes: list[dict], slot: int = 0) -> float:
+    """How much more the weather or terrain this switch sets helps us than them.
+
+    Pelipper's rain and Rillaboom's Grassy Terrain are judged on the Pokémon
+    that will be on the field after the switch. The number is our change in
+    damage minus their change. It is positive when the field helps our hits
+    more than theirs, negative when it helps them more, and zero when this
+    Pokémon sets nothing or that field is already up.
+    """
+    if not incoming:
+        return 0.0
+    spec = _SWITCH_FIELDS.get(ability_of(incoming))
+    if not spec:
+        return 0.0
+    kind, name = spec
+    if _field_already_up(observation, kind, name):
+        return 0.0
+    allies = [incoming]
+    actives = (observation or {}).get("active_pokemon") or []
+    if isinstance(actives, list):
+        for index, mon in enumerate(actives[:2]):
+            if index == slot or not isinstance(mon, dict) or is_fainted(mon):
+                continue
+            allies.append(mon)
+    live_foes = [foe for foe in foes if foe and not is_fainted(foe)]
+    if not live_foes:
+        return 0.0
+    changed = _observation_with_field(observation, kind, name)
+    our_gain = _side_pressure(allies, live_foes, changed) - _side_pressure(allies, live_foes, observation)
+    their_gain = _side_pressure(live_foes, allies, changed) - _side_pressure(live_foes, allies, observation)
+    return our_gain - their_gain
+
+
+def _score_switch(incoming: dict, current: dict | None, foes: list[dict], observation: dict, slot: int = 0) -> float:
     after_ko = is_fainted(current)
     incoming_value = _switch_battle_value(incoming, foes, observation, after_ko=after_ko)
+    field = 100 * field_switch_advantage(incoming, observation, foes, slot)
     if after_ko:
         # Pass scores 0. The flat 30 sends a Pokémon in, and the value picks which one.
-        return 30 + incoming_value + _check_switch_bonus(incoming, current, foes, observation)
+        return 30 + incoming_value + _intimidate_switch_value(incoming, foes) + _check_switch_bonus(incoming, current, foes, observation) + field
     current_value = _switch_battle_value(current, foes, observation, after_ko=False)
     incoming_score = average_matchup(incoming, foes, "offense") + average_matchup(incoming, foes, "defense")
     current_score = average_matchup(current, foes, "offense") + average_matchup(current, foes, "defense")
@@ -1844,9 +2484,31 @@ def _score_switch(incoming: dict, current: dict | None, foes: list[dict], observ
         score -= 55 * threatened + incoming_attack + 40 * incoming_pressure
     elif threatened >= 0.85 and incoming_pressure < 0.85:
         score += 45
-    if ability_of(incoming) == "intimidate":
-        score += 8 * sum(1 for foe in foes if not is_fainted(foe) and boost_stage(foe, "atk") > -6)
+    score += _intimidate_switch_value(incoming, foes) + field
     return score + _check_switch_bonus(incoming, current, foes, observation)
+
+
+# Intimidate drops Attack, and these abilities answer that drop with a boost.
+_INTIMIDATE_PUNISH = {"defiant", "competitive"}
+
+
+def _intimidate_switch_value(incoming: dict | None, foes: list[dict]) -> float:
+    """Intimidate is worth a small drop on a normal foe and a large loss into Defiant.
+
+    Defiant raises Attack by two stages when a stat is lowered, so the drop
+    becomes a gain. Competitive raises Special Attack the same way.
+    """
+    if ability_of(incoming) != "intimidate":
+        return 0.0
+    score = 0.0
+    for foe in foes:
+        if not foe or is_fainted(foe):
+            continue
+        if ability_of(foe) in _INTIMIDATE_PUNISH:
+            score -= 140
+        elif boost_stage(foe, "atk") > -6:
+            score += 8
+    return score
 
 
 def _neutral_benchmark() -> dict:
@@ -1867,6 +2529,8 @@ def _offense_potential(mon: dict | None) -> float | None:
     """
     if not mon or is_fainted(mon):
         return None
+    if _immobilized(mon):
+        return 0.0
     moves = moves_for(mon)
     if not moves:
         return None
@@ -1919,8 +2583,13 @@ PRIORITY_SURVIVAL_BONUS = 200.0
 CHECK_FRACTION = 0.7
 CHECK_PRESERVE = 160.0
 CHECK_STRIKE = 220.0
+# Turn-1 Fake Out is kept even when another move would knock a foe out.
+FAKE_OUT_LEAD = 1000.0
+# Per bar the target would deal to the user or the partner, so that foe is the target.
+FAKE_OUT_AIM = 900.0
 _PROTECT_LOGIC: dict[str, str] = {}
-_PROTECT_WATCH: dict[str, list[dict]] = {}
+# Session -> {"turn": turn the attacks were chosen, "rows": foes that could see a knockout}.
+_PROTECT_WATCH: dict[str, dict] = {}
 _PROTECT_SKIP: dict[str, set[str]] = {}
 
 
@@ -1960,8 +2629,8 @@ def _our_side_acts_first(attacker: dict, our_priority: int, foe: dict, foe_prior
     """True when our move resolves before the foe's action. A speed tie does not."""
     if our_priority != foe_priority:
         return our_priority > foe_priority
-    ours = speed(attacker, side_has(observation.get("side_conditions"), "tailwind"))
-    theirs = speed(foe, side_has(observation.get("opponent_side_conditions"), "tailwind"))
+    ours = speed(attacker, _tailwind_up(observation))
+    theirs = speed(foe, _tailwind_up(observation, opponent=True))
     if ours == theirs:
         return False
     if _trick_room_up(observation):
@@ -1976,7 +2645,7 @@ def _damaging_hit(attacker: dict, foe: dict, move: dict, observation: dict) -> f
         str(move.get("type") or ""),
         str(move.get("category") or ""),
         float(move.get("base_power") or 0),
-        float(move.get("accuracy") or 1),
+        1.0,
         observation,
         observation.get("opponent_side_conditions"),
         move_id=str(move.get("id") or move.get("name") or ""),
@@ -1986,11 +2655,11 @@ def _damaging_hit(attacker: dict, foe: dict, move: dict, observation: dict) -> f
 def _ko_before_they_move(attacker: dict, foe: dict, observation: dict) -> bool:
     """A knockout from this attacker lands before the foe's earliest damaging action."""
     damaging = moves_for(foe)
-    foe_priority = max((int(move.get("priority") or 0) for move in damaging), default=0)
+    foe_priority = max((_priority_from_move(foe, move, observation) for move in damaging), default=0)
     for move in moves_for(attacker):
         if _damaging_hit(attacker, foe, move, observation) < 1:
             continue
-        our_priority = int(move.get("priority") or 0)
+        our_priority = _priority_from_move(attacker, move, observation)
         if _our_side_acts_first(attacker, our_priority, foe, foe_priority, observation):
             return True
     return False
@@ -2001,7 +2670,7 @@ def _unanswered_ko(attacker: dict, foe: dict, observation: dict) -> bool:
     for move in moves_for(attacker):
         if _damaging_hit(attacker, foe, move, observation) < 1:
             continue
-        priority = int(move.get("priority") or 0)
+        priority = _priority_from_move(attacker, move, observation)
         incoming = _preemptive_hit(foe, attacker, priority, observation)
         if incoming is not None and incoming[0] >= 1:
             continue
@@ -2044,13 +2713,21 @@ def _review_opponent_protect(observation: dict, foes: list[dict]) -> None:
     the battle, and later attacks no longer dodge a predicted Protect.
     """
     session = _session_key(observation)
-    if int(observation.get("turn") or 1) <= 1:
+    turn = _turn_number(observation)
+    if turn <= 1:
         _PROTECT_LOGIC[session] = "good"
         _PROTECT_WATCH.pop(session, None)
         _PROTECT_SKIP[session] = set()
         return
+    watch = _PROTECT_WATCH.get(session) or {}
+    watched_turn = int(watch.get("turn") or 0)
+    if watched_turn == turn:
+        # That turn has not resolved yet, so its targets cannot have Protected.
+        return
+    if watched_turn > turn:
+        watch = {}
     skip: set[str] = set()
-    for entry in _PROTECT_WATCH.get(session) or []:
+    for entry in watch.get("rows") or []:
         if _watched_foe_fainted(entry, foes, observation):
             _PROTECT_LOGIC[session] = "bad"
         elif entry.get("aimed") and _watched_foe_alive(entry, foes):
@@ -2060,11 +2737,16 @@ def _review_opponent_protect(observation: dict, foes: list[dict]) -> None:
 
 def _store_protect_watch(observation: dict, actives: list[dict | None], foes: list[dict], action: dict) -> None:
     session = _session_key(observation)
+    turn = _turn_number(observation)
     targets = []
     for key in ("slot_0", "slot_1"):
         choice = action.get(key) or {}
         if choice.get("type") == "move":
             targets.append(int(choice.get("target") or 0))
+    stored = _PROTECT_WATCH.get(session) or {}
+    if not targets and int(stored.get("turn") or 0) == turn:
+        # A switch after a faint keeps the attacks this turn already aimed.
+        return
     rows = []
     for index, foe in enumerate(foes):
         if not foe or is_fainted(foe) or not _has_protect(foe):
@@ -2081,7 +2763,7 @@ def _store_protect_watch(observation: dict, actives: list[dict | None], foes: li
             "species": fold_species(foe.get("species") or foe.get("name")),
             "aimed": aimed,
         })
-    _PROTECT_WATCH[session] = rows
+    _PROTECT_WATCH[session] = {"turn": turn, "rows": rows}
 
 
 def _unseen_fist(mon: dict | None) -> bool:
@@ -2143,7 +2825,7 @@ def _expected_protect_ids(foes: list[dict], observation: dict) -> set[int]:
     return found
 
 
-def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observation: dict) -> float:
+def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observation: dict, slot: int = 0) -> float:
     move_id = info["move_id"]
     power = info["base_power"]
     if move_id in PROTECT:
@@ -2153,13 +2835,14 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
     if _priority_blocked(info, actor, target, foes, observation):
         return -20
     if power <= 0 and move_id not in PERCENT_HP_MOVES:
-        return _score_status(info, actor, foes, observation)
+        return _score_status(info, actor, foes, observation, target, slot)
 
     recipients = _recipients(target, foes)
     if not recipients:
         return -15
     category = info["category"]
     power = info["base_power"]
+    accuracy = info["accuracy"]
     screens = observation.get("opponent_side_conditions")
     expected = 0.0
     knockouts = 0.0
@@ -2167,27 +2850,29 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
     for foe in recipients:
         if is_fainted(foe):
             continue
-        if _psychic_terrain_blocks(_move_priority(info, actor), foe, observation):
+        if _psychic_terrain_blocks(_move_priority(info, actor, observation), foe, observation):
             continue
         stamina_hits = _stamina_multihit_fraction(
-            actor, foe, info["move_type"], category, power, info["accuracy"], observation, screens, move_id,
+            actor, foe, info["move_type"], category, power, 1.0, observation, screens, move_id,
         )
         fraction = _hit_fraction(
-            actor, foe, info["move_type"], category, power, info["accuracy"], observation, screens,
+            actor, foe, info["move_type"], category, power, 1.0, observation, screens,
             move_id=move_id,
         ) if stamina_hits is None else stamina_hits
-        if target == 0 and len([item for item in recipients if not is_fainted(item)]) > 1:
-            fraction *= 0.75
+        fraction *= _spread_scale(move_id, target, recipients, observation)
         # A multi-hit that fails to knock Stamina out hands it a Defense stage
         # per hit. That move is not allowed.
         if stamina_hits is not None and fraction < 1:
             continue
         if fraction <= 0:
             continue
-        weight = weights.get(id(foe), 1.0)
+        weight = weights.get(id(foe), 1.0) * accuracy
         if id(foe) in _expected_protect_ids(foes, observation) and not _hits_through_protect(actor, move_id, category):
             weight *= PROTECT_CONNECT_FACTOR
-        piece = 100 * fraction
+        # Overkill on a foe was paying for Earthquake's hit on the partner.
+        # A spread that reaches the partner stops at one bar per foe.
+        capped = _hits_partner(move_id) and _partner_alive(observation)
+        piece = 100 * (min(fraction, 1.0) if capped else fraction)
         if fraction >= 1:
             knockouts += weight
         elif ability_of(foe) == "stamina":
@@ -2195,7 +2880,8 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
             # already takes a large share of HP. Super-effective hits pay less,
             # and special hits pay less than physical ones because the new
             # Defense stage does not reduce them.
-            effect = effectiveness(info.get("move_type") or "", mon_types(foe))
+            used_type, _ = _move_as_used(actor, move_id, info.get("move_type") or "", power, observation)
+            effect = _type_effect(move_id, used_type, mon_types(foe))
             if effect > 1:
                 rate = 0.22 if category == "physical" else 0.12
             else:
@@ -2205,33 +2891,44 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
     if expected <= 0 and knockouts <= 0:
         return -20
     score = expected + knockouts * 35
-    priority = int(info.get("priority") or 0)
+    priority = _move_priority(info, actor, observation)
     if priority > 0 and _priority_matters(actor, recipients, observation):
         score += 18
     if priority > 0 and move_id != "fakeout":
         # Aqua Jet and the other priority hits are what still land when a
         # normal attack would be spent on a Pokémon that is already fainted.
         lost = _faint_chance_before_move(actor, 0, foes, observation) - _faint_chance_before_move(
-            actor, priority, foes, observation
+            actor, _move_priority(info, actor, observation), foes, observation
         )
         if lost > 0:
             score += PRIORITY_SURVIVAL_BONUS * lost
+    lead_fake_out = move_id == "fakeout" and _fake_out_ready(observation, actor, slot=slot)
+    flinchable = [
+        foe for foe in recipients
+        if not is_fainted(foe) and not _flinch_blocked(foe) and not _immobilized(foe)
+    ]
     if move_id == "fakeout":
-        # Fake Out only connects on the turn the user enters, which is turn 1
-        # for anything that led. Later in the battle it fails. On that turn the
-        # flinch also removes the target's strongest hit into our side.
-        if int(observation.get("turn") or 1) <= 1:
+        # The flinch only exists on turn 1. After that the 40-power hit was
+        # still winning ties, including the turn a switch-in arrived.
+        if lead_fake_out and flinchable:
             score += 95
-            for foe in recipients:
-                if not is_fainted(foe):
-                    score += _fake_out_prevented(actor, foe, priority, observation)
-        else:
-            score -= 60
+            for foe in flinchable:
+                score += _fake_out_prevented(actor, foe, priority, observation)
+                score += FAKE_OUT_AIM * _damage_into_side(foe, actor, observation)
+        elif not lead_fake_out:
+            return -400
     # The damage only happens if this Pokémon is still in when the move acts.
     if score > 0:
         score *= 1.0 - _faint_chance_before_move(
-            actor, int(info.get("priority") or 0), foes, observation
+            actor, _move_priority(info, actor, observation), foes, observation
         )
+    # The lead bonus stays even when a faster foe would faint this Pokémon
+    # before a normal attack. Fake Out still has to connect: an immunity or
+    # blocked priority already returned above.
+    if lead_fake_out and flinchable and (expected > 0 or knockouts > 0):
+        score += FAKE_OUT_LEAD
+    score += _speed_drop_bonus(move_id, actor, recipients, observation, accuracy)
+    score -= _self_drop_penalty(move_id, knockouts)
     return score + _check_aim_bonus(actor, recipients, foes, observation)
 
 
@@ -2246,13 +2943,17 @@ def _flinch_blocked(mon: dict | None) -> bool:
 
 def _strongest_hit(attacker: dict, defender: dict | None, observation: dict) -> tuple[float, int]:
     """Damage fraction and priority of this attacker's hardest move into the defender."""
+    if _immobilized(attacker):
+        return 0.0, 0
     screens = (observation or {}).get("side_conditions")
     best_fraction = 0.0
     best_priority = 0
     for move in moves_for(attacker):
         move_id = str(move.get("id") or move.get("name") or "")
+        if fold_species(move_id) == "fakeout" and not _fake_out_ready(observation, attacker, side="foe"):
+            continue
         category = str(move.get("category") or "")
-        move_priority = int(move.get("priority") or 0)
+        move_priority = _priority_from_move(attacker, move, observation)
         if _priority_fails_against(move_priority, defender, observation):
             continue
         fraction = _hit_fraction(
@@ -2261,7 +2962,7 @@ def _strongest_hit(attacker: dict, defender: dict | None, observation: dict) -> 
             str(move.get("type") or ""),
             category,
             float(move.get("base_power") or 0),
-            float(move.get("accuracy") or 1),
+            1.0,
             observation,
             screens,
             move_id=move_id,
@@ -2270,6 +2971,18 @@ def _strongest_hit(attacker: dict, defender: dict | None, observation: dict) -> 
             best_fraction = fraction
             best_priority = move_priority
     return best_fraction, best_priority
+
+
+def _damage_into_side(foe: dict, actor: dict, observation: dict) -> float:
+    """Best damage this foe deals to the Fake Out user or the partner, as a fraction of HP."""
+    allies = [mon for mon in _live_side(observation) if mon and not is_fainted(mon)]
+    if actor and not is_fainted(actor) and all(ally is not actor for ally in allies):
+        allies.append(actor)
+    best = 0.0
+    for ally in allies:
+        fraction, _priority = _strongest_hit(foe, ally, observation)
+        best = max(best, fraction)
+    return best
 
 
 def _fake_out_prevented(actor: dict, foe: dict, fake_priority: int, observation: dict) -> float:
@@ -2309,10 +3022,10 @@ def _recipients(target: int, foes: list[dict]) -> list[dict]:
 
 
 def _move_hits_both_foes(move: dict) -> bool:
-    target = fold_species(move.get("target"))
-    if target in {"alladjacent", "alladjacentfoes", "all"}:
-        return True
     move_id = fold_species(move.get("id") or move.get("name"))
+    target = fold_species(move.get("target")) or _move_target(move_id)
+    if target:
+        return target in {"alladjacent", "alladjacentfoes", "all"}
     return move_id in SPREAD_HITS_BOTH
 
 
@@ -2329,8 +3042,8 @@ def _acts_before(foe: dict, foe_priority: int, actor: dict, actor_priority: int,
     """
     if foe_priority != actor_priority:
         return foe_priority > actor_priority
-    ours = speed(actor, side_has(observation.get("side_conditions"), "tailwind"))
-    theirs = speed(foe, side_has(observation.get("opponent_side_conditions"), "tailwind"))
+    ours = speed(actor, _tailwind_up(observation))
+    theirs = speed(foe, _tailwind_up(observation, opponent=True))
     if theirs == ours:
         return False
     if _trick_room_up(observation):
@@ -2340,12 +3053,16 @@ def _acts_before(foe: dict, foe_priority: int, actor: dict, actor_priority: int,
 
 def _preemptive_hit(foe: dict, actor: dict, actor_priority: int, observation: dict) -> tuple[float, bool] | None:
     """Strongest damaging hit from this foe that lands before the actor moves."""
+    if _immobilized(foe):
+        return None
     screens = observation.get("side_conditions")
     best_fraction = 0.0
     best_spread = False
     found = False
     for move in moves_for(foe):
-        priority = int(move.get("priority") or 0)
+        if fold_species(move.get("id") or move.get("name")) == "fakeout" and not _fake_out_ready(observation, foe, side="foe"):
+            continue
+        priority = _priority_from_move(foe, move, observation)
         if _priority_fails_against(priority, actor, observation):
             continue
         if not _acts_before(foe, priority, actor, actor_priority, observation):
@@ -2356,7 +3073,7 @@ def _preemptive_hit(foe: dict, actor: dict, actor_priority: int, observation: di
             str(move.get("type") or ""),
             str(move.get("category") or ""),
             float(move.get("base_power") or 0),
-            float(move.get("accuracy") or 1),
+            1.0,
             observation,
             screens,
             move_id=str(move.get("id") or move.get("name") or ""),
@@ -2419,46 +3136,92 @@ def _faint_chance_before_move(actor: dict, actor_priority: int, foes: list[dict]
 
 
 def _priority_matters(actor: dict, foes: list[dict], observation: dict) -> bool:
-    our_tailwind = side_has(observation.get("side_conditions"), "tailwind")
-    foe_tailwind = side_has(observation.get("opponent_side_conditions"), "tailwind")
+    our_tailwind = _tailwind_up(observation)
+    foe_tailwind = _tailwind_up(observation, opponent=True)
     our_speed = speed(actor, our_tailwind)
-    trick_room = "trickroom" in blob(observation.get("fields") or observation.get("field"))
     for foe in foes:
-        if is_fainted(foe):
+        if is_fainted(foe) or _immobilized(foe):
             continue
-        foe_speed = speed(foe, foe_tailwind)
-        slower = our_speed > foe_speed if trick_room else our_speed < foe_speed
-        if slower:
+        if _outspeeds(speed(foe, foe_tailwind), our_speed, observation):
             return True
     return False
 
 
-_TURN_HISTORY: dict[tuple[str, int], list[str]] = {}
+# (session, slot) -> {turn: (species that acted, move id or "" for a switch or pass)}.
+_TURN_HISTORY: dict[tuple[str, int], dict[int, tuple[str, str]]] = {}
 REPEAT_PROTECT_PENALTY = 140.0
+# One blocked knockout is the whole bar plus the same 35 a knockout adds on an
+# attack. The old cap of 36 made Protect lose to any move that expected to land.
+PROTECT_KO_SAVE = 135.0
+# The partner still attacks on the turn this slot spends on Protect.
+PROTECT_PARTNER = 70.0
+# Added on top of the active Pokémon's best attack, so a good switch beats staying.
+# Immunity outranks a resist. A switch the knockout still removes gets neither.
+AFTER_PROTECT_IMMUNE = 120.0
+AFTER_PROTECT_RESIST = 60.0
 
 
-def _remember_turn(session_id: object, action: dict) -> None:
-    session = str(session_id or "")
+def _remember_turn(observation: dict, actives: list[dict | None], action: dict) -> None:
+    """Record each slot's move for this turn, and which Pokémon used it.
+
+    A second decision in the same turn, such as a switch after a faint or a
+    resubmitted choice, does not erase a move this slot already made.
+    """
+    session = _session_key(observation)
     if not session:
         return
+    turn = _turn_number(observation)
     for slot, key in ((0, "slot_0"), (1, "slot_1")):
         choice = action.get(key) or {}
         move = fold_species(choice.get("move_id")) if choice.get("type") == "move" else ""
-        history = _TURN_HISTORY.setdefault((session, slot), [])
-        history.append(move)
-        del history[:-2]
+        history = _TURN_HISTORY.setdefault((session, slot), {})
+        if turn in history and not move:
+            continue
+        user = actives[slot] if slot < len(actives) else None
+        history[turn] = (_species_key(user), move)
+        for old in sorted(history)[:-3]:
+            del history[old]
+
+
+def _slot_species(observation: dict, slot: int) -> str:
+    raw = observation.get("active_pokemon") or []
+    if isinstance(raw, dict):
+        raw = list(raw.values())
+    if not isinstance(raw, list) or slot >= len(raw) or not isinstance(raw[slot], dict):
+        return ""
+    return _species_key(raw[slot])
+
+
+def _earlier_moves(observation: dict, slot: int, count: int = 2) -> list[str]:
+    """Moves the Pokémon now in this slot used on earlier turns, newest first."""
+    history = _TURN_HISTORY.get((_session_key(observation), slot)) or {}
+    turn = _turn_number(observation)
+    current = _slot_species(observation, slot)
+    moves = []
+    for past in sorted((earlier for earlier in history if earlier < turn), reverse=True)[:count]:
+        species, move = history[past]
+        if current and species and species != current:
+            break
+        moves.append(move)
+    return moves
+
+
+def previous_move(session_id: object, slot: int, observation: dict) -> str:
+    """The move this slot's Pokémon used last turn, or an empty string."""
+    moves = _earlier_moves({**(observation or {}), "_session_id": session_id}, slot, 1)
+    return moves[0] if moves else ""
 
 
 def _protect_is_repeated(observation: dict, slot: int) -> bool:
     forced = observation.get("_protected_slots")
     if isinstance(forced, list) and slot < len(forced):
         return bool(forced[slot])
-    history = _TURN_HISTORY.get((str(observation.get("_session_id") or ""), slot), [])
-    if not history:
+    moves = _earlier_moves(observation, slot)
+    if not moves:
         return False
-    if history[-1] in PROTECT:
+    if moves[0] in PROTECT:
         return True
-    return bool(observation.get("_endgame")) and any(move in PROTECT for move in history)
+    return bool(observation.get("_endgame")) and any(move in PROTECT for move in moves)
 
 
 def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int = 0) -> float:
@@ -2468,6 +3231,7 @@ def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int =
         score += 30
     blocked = False
     punches_through = False
+    ko_saved = 0.0
     for foe in foes:
         if is_fainted(foe):
             continue
@@ -2477,7 +3241,12 @@ def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int =
             # Unseen Fist, and anything else that ignores Protect, still lands.
             punches_through = True
             continue
-        if threat > 0:
+        if threat >= 1:
+            # One knockout is enough. A second foe who could also KO does not
+            # add another full bar, because only one of those hits is this slot.
+            blocked = True
+            ko_saved = max(ko_saved, min(threat, 1.0))
+        elif threat > 0:
             blocked = True
             score += min(36.0, 70 * threat)
         elif defense_against(actor, foe) < 0.7:
@@ -2485,11 +3254,70 @@ def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int =
             score += 16
     if punches_through and not blocked:
         return -20.0
+    if ko_saved > 0 and _just_protected(observation, slot):
+        # Protect already bought the turn. A second one usually fails, so the
+        # slot switches if a safe Pokémon is in the back and attacks if not.
+        return -50.0
+    if ko_saved > 0:
+        score += PROTECT_KO_SAVE
+        if len(_live_side(observation)) >= 2:
+            score += PROTECT_PARTNER
     if _protect_is_repeated(observation, slot):
         # A second Protect in a row usually fails. In a 1v1 it also cannot
         # win the game, so the turn is spent on an attack and a possible miss.
         score -= REPEAT_PROTECT_PENALTY
     return score
+
+
+def _just_protected(observation: dict, slot: int) -> bool:
+    """True when this slot's previous move was Protect. A repeat would usually fail."""
+    forced = observation.get("_protected_slots")
+    if isinstance(forced, list) and slot < len(forced):
+        return bool(forced[slot])
+    moves = _earlier_moves(observation, slot, 1)
+    return bool(moves) and moves[0] in PROTECT
+
+
+def _after_protect_switch(
+    incoming: dict | None,
+    current: dict | None,
+    foes: list[dict],
+    observation: dict,
+    slot: int,
+) -> float:
+    """Margin above the active attack for a switch the knockout move cannot remove.
+
+    Immunity is the larger margin. A resist that is not itself a knockout is
+    the smaller one. A switch that still gets knocked out returns 0, and the
+    attack is used instead of a second Protect.
+    """
+    if not incoming or not current or is_fainted(current) or not _just_protected(observation, slot):
+        return 0.0
+    screens = observation.get("side_conditions")
+    best = 0.0
+    for foe in foes:
+        if not foe or is_fainted(foe):
+            continue
+        for move in moves_for(foe):
+            move_id = str(move.get("id") or move.get("name") or "")
+            move_type = str(move.get("type") or "")
+            category = str(move.get("category") or "")
+            power = float(move.get("base_power") or 0)
+            if _hit_fraction(
+                foe, current, move_type, category, power, 1.0, observation, screens, move_id=move_id,
+            ) < 1:
+                continue
+            taken = _hit_fraction(
+                foe, incoming, move_type, category, power, 1.0, observation, screens, move_id=move_id,
+            )
+            if taken >= 1:
+                continue
+            used_type, _ = _move_as_used(foe, move_id, move_type, power, observation)
+            if taken <= 0:
+                best = max(best, AFTER_PROTECT_IMMUNE)
+            elif _type_effect(move_id, used_type, mon_types(incoming)) <= 0.5:
+                best = max(best, AFTER_PROTECT_RESIST)
+    return best
 
 
 def _live_side(observation: dict) -> list[dict]:
@@ -2506,13 +3334,14 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
 
     The user is often the fast Pokémon. The score follows the partner too: each
     foe that an ally would start to outspeed is worth another 22. Trick Room
-    reverses the benefit, and Tailwind that is already up is not clicked again.
+    reverses the benefit. Tailwind that is already up scores below every attack.
     """
-    if side_has(observation.get("side_conditions"), "tailwind"):
-        return 6.0
-    if "trickroom" in blob(observation.get("fields") or observation.get("field")).replace(" ", ""):
+    if _tailwind_up(observation):
+        # Setting it again does not refresh the field. Lose to any real move.
+        return -400.0
+    if _trick_room_up(observation):
         return 4.0
-    foe_tailwind = side_has(observation.get("opponent_side_conditions"), "tailwind")
+    foe_tailwind = _tailwind_up(observation, opponent=True)
     live_foes = [foe for foe in foes if not is_fainted(foe)]
     allies = _live_side(observation) or ([actor] if actor and not is_fainted(actor) else [])
     flips = 0
@@ -2524,11 +3353,17 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
             if before < foe_speed < after:
                 flips += 1
     score = 36.0 + 22.0 * min(flips, 4)
-    prankster = ability_of(actor) == "prankster" or int(info.get("priority") or 0) > 0
+    priority = _move_priority(info, actor, observation)
+    faint = _faint_chance_before_move(actor, priority, live_foes, observation) if actor else 1.0
+    # Tailwind that does not go up before this Pokémon faints does nothing.
+    if faint >= 1:
+        return -5.0
+    score += 150.0 * (1.0 - faint)
+    prankster = ability_of(actor) == "prankster" or priority > 0
     if prankster and int(observation.get("turn") or 1) <= 1:
-        score += 80
+        score += 240
     elif prankster:
-        score += 20
+        score += 90
     return score
 
 
@@ -2543,8 +3378,38 @@ def _field_text(observation: dict | None) -> str:
     return text.replace(" ", "").replace("_", "")
 
 
+def _terrain(observation: dict | None) -> str:
+    text = _field_text(observation)
+    for name in ("electricterrain", "grassyterrain", "psychicterrain", "mistyterrain"):
+        if name in text:
+            return name
+    return ""
+
+
 def _psychic_terrain(observation: dict | None) -> bool:
-    return "psychicterrain" in _field_text(observation)
+    return _terrain(observation) == "psychicterrain"
+
+
+def _terrain_multiplier(move_type: str, attacker: dict | None, observation: dict | None) -> float:
+    """Electric, Grassy, and Psychic Terrain boost that type by 1.3x for a grounded attacker.
+
+    Misty Terrain does not boost Fairy moves. It blocks status on grounded targets.
+    """
+    boosted = {"electricterrain": "electric", "grassyterrain": "grass", "psychicterrain": "psychic"}.get(_terrain(observation))
+    if boosted and move_type == boosted and _is_grounded(attacker):
+        return 1.3
+    return 1.0
+
+
+def _grassy_ground_multiplier(move_id: object, defender: dict | None, observation: dict | None) -> float:
+    """Grassy Terrain halves Earthquake, Bulldoze, and Magnitude against a grounded target."""
+    if _terrain(observation) != "grassyterrain":
+        return 1.0
+    if fold_species(move_id) not in {"earthquake", "bulldoze", "magnitude"}:
+        return 1.0
+    if not _is_grounded(defender):
+        return 1.0
+    return 0.5
 
 
 def _is_grounded(mon: dict | None) -> bool:
@@ -2579,11 +3444,26 @@ def _priority_fails_against(priority: int, target: dict | None, observation: dic
     return _psychic_terrain_blocks(priority, target, observation)
 
 
-def _move_priority(info: dict, actor: dict | None) -> int:
+def _move_priority(info: dict, actor: dict | None, observation: dict | None = None) -> int:
     priority = int(info.get("priority") or 0)
-    if ability_of(actor) == "prankster" and float(info.get("base_power") or 0) <= 0:
+    move_id = fold_species(info.get("move_id"))
+    move_type = str(info.get("move_type") or "")
+    if move_id == "grassyglide" and _terrain(observation) == "grassyterrain":
+        priority += 1
+    if ability_of(actor) == "galewings" and _at_full_hp(actor) and move_type == "flying":
+        priority += 1
+    if ability_of(actor) == "prankster" and float(info.get("base_power") or 0) <= 0 and move_id not in PERCENT_HP_MOVES:
         priority += 1
     return priority
+
+
+def _priority_from_move(actor: dict | None, move: dict, observation: dict | None) -> int:
+    return _move_priority({
+        "move_id": fold_species(move.get("id") or move.get("name")),
+        "move_type": str(move.get("type") or ""),
+        "base_power": float(move.get("base_power") or 0),
+        "priority": int(move.get("priority") or 0),
+    }, actor, observation)
 
 
 def _priority_blocked(info: dict, actor: dict | None, target: int, foes: list[dict], observation: dict | None = None) -> bool:
@@ -2593,7 +3473,7 @@ def _priority_blocked(info: dict, actor: dict | None, target: int, foes: list[di
     at that side. Psychic Terrain stops one aimed at a grounded Pokémon.
     Tailwind, Protect, and Trick Room are not aimed at a foe, so they still go up.
     """
-    priority = _move_priority(info, actor)
+    priority = _move_priority(info, actor, observation)
     if priority <= 0:
         return False
     power = float(info.get("base_power") or 0)
@@ -2646,15 +3526,222 @@ def _overlord_multiplier(attacker: dict | None, observation: dict | None) -> flo
     return 1.0 + 0.1 * _fainted_allies(attacker, observation)
 
 
-def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict) -> float:
+def _speed_drop_bonus(move_id: str, actor: dict, foes: list[dict], observation: dict, accuracy: float) -> float:
+    """Icy Wind and Electroweb drop the foe's Speed when the hit lands."""
+    secondary = _move_entry(move_id).get("secondary") or {}
+    if not isinstance(secondary, dict):
+        return 0.0
+    chance = float(secondary.get("chance") or 0) / 100.0
+    boosts = secondary.get("boosts") or {}
+    if not isinstance(boosts, dict) or not any(stat == "spe" and isinstance(value, (int, float)) and value < 0 for stat, value in boosts.items()):
+        return 0.0
+    bonus = 0.0
+    our_speed = speed(actor, _tailwind_up(observation))
+    foe_tail = _tailwind_up(observation, opponent=True)
+    for foe in foes:
+        if not foe or is_fainted(foe):
+            continue
+        their = speed(foe, foe_tail)
+        if _trick_room_up(observation):
+            bonus -= 8 * chance
+            continue
+        dropped = their * stage_multiplier(-1)
+        if their > our_speed >= dropped:
+            bonus += 36 * chance
+        elif their > our_speed:
+            bonus += 18 * chance
+        else:
+            bonus += 6 * chance
+    return bonus * max(0.0, min(1.0, accuracy))
+
+
+def _self_drop_penalty(move_id: str, knockouts: float) -> float:
+    """Draco Meteor, Overheat, and Leaf Storm cut the user's Special Attack."""
+    boosts = (_move_entry(move_id).get("self") or {}).get("boosts") or {}
+    if not isinstance(boosts, dict):
+        return 0.0
+    drop = boosts.get("spa")
+    if not isinstance(drop, (int, float)) or drop >= 0:
+        return 0.0
+    stages = abs(int(drop))
+    # A knockout spent the stat on the job. Chip leaves the drop behind.
+    return stages * (10.0 if knockouts > 0 else 28.0)
+
+
+def _status_blocked(actor: dict, move_id: str, foe: dict | None, observation: dict) -> bool:
+    """This status move does not land on this foe."""
+    if not foe or is_fainted(foe):
+        return True
+    entry = _move_entry(move_id)
+    flags = entry.get("flags") or {}
+    if not isinstance(flags, dict):
+        flags = {}
+    if ability_of(foe) == "goodasgold":
+        return True
+    if ability_of(foe) == "magicbounce" and flags.get("reflectable"):
+        return True
+    if ability_of(actor) == "prankster" and "dark" in mon_types(foe) and float((entry.get("basePower") or 0)) <= 0:
+        return True
+    if flags.get("sound") and ability_of(foe) == "soundproof":
+        return True
+    if flags.get("powder") and _powder_immune(foe):
+        return True
+    if _terrain(observation) == "mistyterrain" and _is_grounded(foe):
+        return True
+    status = str(entry.get("status") or "")
+    if status == "slp" and _terrain(observation) == "electricterrain" and _is_grounded(foe):
+        return True
+    if status and _major_status(foe):
+        return True
+    if status == "brn" and _burn_immune(foe):
+        return True
+    if status == "par" and _paralysis_immune(foe):
+        return True
+    return False
+
+
+def _physical_threat(foe: dict, actor: dict, observation: dict) -> float:
+    best = 0.0
+    for move in moves_for(foe):
+        if str(move.get("category") or "") != "physical":
+            continue
+        best = max(best, _hit_fraction(
+            foe, actor, str(move.get("type") or ""), "physical",
+            float(move.get("base_power") or 0), 1.0, observation,
+            observation.get("side_conditions"),
+            move_id=str(move.get("id") or move.get("name") or ""),
+        ))
+    return best
+
+
+def _category_threat(foe: dict, actor: dict, observation: dict, category: str) -> float:
+    best = 0.0
+    for move in moves_for(foe):
+        if str(move.get("category") or "") != category:
+            continue
+        best = max(best, _hit_fraction(
+            foe, actor, str(move.get("type") or ""), category,
+            float(move.get("base_power") or 0), 1.0, observation,
+            observation.get("side_conditions"),
+            move_id=str(move.get("id") or move.get("name") or ""),
+        ))
+    return best
+
+
+def _moves_including_status(mon: dict | None) -> list[dict]:
+    """Moves on the Pokémon or its card, including status moves."""
+    if not mon:
+        return []
+    listed = _listed_moves(mon.get("moves") or mon.get("known_moves") or [], keep_status=True)
+    if listed or mon.get("moves") or mon.get("known_moves"):
+        return listed
+    card = _known_card(mon)
+    return _listed_moves((card or {}).get("moves") or [], keep_status=True)
+
+
+def _support_moves(foe: dict) -> list[str]:
+    found = []
+    for move in _moves_including_status(foe):
+        move_id = fold_species(move.get("id") or move.get("name"))
+        category = str(move.get("category") or "")
+        if category == "status" or move_id in PROTECT | SPEED_CONTROL | REDIRECT | {"spore", "willowisp", "taunt", "encore", "partingshot"}:
+            found.append(move_id)
+    return found
+
+
+def _score_sleep(info: dict, actor: dict, foe: dict, observation: dict) -> float:
+    threat = _damage_into_side(foe, actor, observation)
+    score = (70.0 + 110.0 * min(threat, 1.5)) * float(info.get("accuracy") or 1)
+    faint = _faint_chance_before_move(actor, _move_priority(info, actor, observation), [foe], observation)
+    return score * max(0.0, 1.0 - faint)
+
+
+def _score_will_o_wisp(info: dict, actor: dict, foe: dict, observation: dict) -> float:
+    physical = _physical_threat(foe, actor, observation)
+    if physical <= 0:
+        return 12.0 * float(info.get("accuracy") or 1)
+    return (50.0 + 80.0 * min(physical, 1.2)) * float(info.get("accuracy") or 1)
+
+
+def _score_taunt(foe: dict) -> float:
+    moves = _support_moves(foe)
+    if not moves:
+        return 14.0
+    score = 22.0 + 10.0 * min(len(moves), 4)
+    if any(move in PROTECT for move in moves):
+        score += 28.0
+    if any(move in SPEED_CONTROL | REDIRECT | {"spore", "willowisp", "taunt", "encore", "partingshot"} for move in moves):
+        score += 50.0
+    return score
+
+
+def _score_encore(observation: dict, foe: dict) -> float:
+    if _species_key(foe) in (_PROTECT_SKIP.get(_session_key(observation)) or set()):
+        return 100.0
+    if _support_moves(foe):
+        return 46.0
+    return 16.0
+
+
+def _score_screen(info: dict, actor: dict, foes: list[dict], observation: dict, screen: str) -> float:
+    if _screen_up(observation, screen) or side_has(observation.get("side_conditions"), screen):
+        return -400.0
+    category = "physical" if screen == "reflect" else "special"
+    pressure = 0.0
+    for foe in foes:
+        if foe and not is_fainted(foe):
+            pressure = max(pressure, _category_threat(foe, actor, observation, category))
+    score = 32.0 + 80.0 * min(pressure, 1.5)
+    if len(_live_side(observation)) > 1:
+        score += 16.0
+    return score
+
+
+def _score_parting_shot(actor: dict, foe: dict, observation: dict) -> float:
+    score = 36.0
+    if _pressure(actor, [foe], observation) >= 0.35:
+        score += 36.0
+    if hp_fraction(actor) < 0.55:
+        score += 28.0
+    if _has_negative_stage(actor):
+        score += 18.0
+    return score
+
+
+def _score_recover(info: dict, actor: dict, foes: list[dict], observation: dict, *, delayed: bool) -> float:
+    missing = 1.0 - hp_fraction(actor)
+    if missing < 0.2:
+        return 6.0
+    healed = min(0.5, missing)
+    score = 28.0 + 130.0 * healed
+    if delayed:
+        score *= 0.7
+    faint = _faint_chance_before_move(actor, _move_priority(info, actor, observation), foes, observation)
+    return score * max(0.0, 1.0 - faint)
+
+
+def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, target: int = 0, slot: int = 0) -> float:
     move_id = info["move_id"]
-    our_tailwind = side_has(observation.get("side_conditions"), "tailwind")
-    foe_tailwind = side_has(observation.get("opponent_side_conditions"), "tailwind")
+    our_tailwind = _tailwind_up(observation)
+    foe_tailwind = _tailwind_up(observation, opponent=True)
     our_speed = speed(actor, our_tailwind)
-    slower = any(speed(foe, foe_tailwind) > our_speed for foe in foes if not is_fainted(foe))
+    live_speeds = [speed(foe, foe_tailwind) for foe in foes if not is_fainted(foe)]
+    slower = any(theirs > our_speed for theirs in live_speeds)
+    trick_room = _trick_room_up(observation)
     if move_id == "tailwind":
         return _tailwind_score(actor, foes, observation, info)
+    if move_id == "trickroom":
+        if not trick_room:
+            return 42 if slower else 8
+        # A second Trick Room ends the field. That only helps when every
+        # live foe is slower, so the field is letting all of them move first.
+        if live_speeds and all(theirs < our_speed for theirs in live_speeds):
+            return 42
+        return -400
     if move_id in SPEED_CONTROL:
+        # Under Trick Room a slower foe moves first, so slowing it down helps it.
+        if trick_room:
+            return 4
         return 42 if slower else 8
     if move_id in NEEDS_ALLY and len(_live_side(observation)) <= 1:
         # No partner is on the field. The pair search also drops this when the
@@ -2666,15 +3753,100 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict) 
         return 24
     if move_id in SETUP:
         return 26 if hp_fraction(actor) > 0.7 else 6
+    aimed = [foe for foe in _recipients(target, foes) if foe and not is_fainted(foe)]
+    entry = _move_entry(move_id)
+    status = str(entry.get("status") or "")
+    blocked = bool(aimed) and _status_blocked(actor, move_id, aimed[0], observation)
+    if status == "slp" or move_id in {"spore", "sleeppowder", "hypnosis"}:
+        if not aimed or blocked:
+            return -30
+        return _score_sleep(info, actor, aimed[0], observation)
+    if status == "brn" or move_id == "willowisp":
+        if not aimed or blocked:
+            return -30
+        return _score_will_o_wisp(info, actor, aimed[0], observation)
+    if move_id == "taunt" or entry.get("volatileStatus") == "taunt":
+        if not aimed or blocked:
+            return -30
+        return _score_taunt(aimed[0])
+    if move_id == "encore" or entry.get("volatileStatus") == "encore":
+        if not aimed or blocked:
+            return -30
+        return _score_encore(observation, aimed[0])
+    screen = move_id if move_id in {"reflect", "lightscreen"} else str(entry.get("sideCondition") or "")
+    if screen in {"reflect", "lightscreen"}:
+        return _score_screen(info, actor, foes, observation, screen)
+    if move_id == "partingshot":
+        if not aimed or blocked:
+            return -30
+        return _score_parting_shot(actor, aimed[0], observation)
+    if move_id == "wish" or str(entry.get("slotCondition") or "").lower() == "wish":
+        return _score_recover(info, actor, foes, observation, delayed=True)
+    if entry.get("heal") or move_id in {"recover", "roost", "softboiled", "slackoff", "moonlight", "morningsun", "synthesis", "shoreup"}:
+        return _score_recover(info, actor, foes, observation, delayed=False)
     return 7
 
 
-def _synergy(first: dict, second: dict) -> float:
+def _tailwind_protect_bonus(
+    first: dict,
+    second: dict,
+    actor_a: dict | None,
+    actor_b: dict | None,
+    foes: list[dict],
+    observation: dict,
+) -> float:
+    """Protect beside Tailwind when this Pokémon is hit hard and would be faster after.
+
+    The Tailwind user is spending the turn on speed. The partner that would
+    take the hit spends it on Protect, then moves first once the field is up.
+    """
+    if _folded_move(first) == "tailwind" and _folded_move(second) in PROTECT:
+        user, choice = actor_b, second
+    elif _folded_move(second) == "tailwind" and _folded_move(first) in PROTECT:
+        user, choice = actor_a, first
+    else:
+        return 0.0
+    if not user or is_fainted(user) or _protect_is_repeated(observation, int(choice.get("slot") or 0)):
+        return 0.0
+    live = [foe for foe in foes if foe and not is_fainted(foe)]
+    if not live:
+        return 0.0
+    blocked = False
+    for foe in live:
+        raw = _incoming_fraction(foe, user, observation)
+        stopped = _incoming_fraction(foe, user, observation, blocked_by_protect=True)
+        if raw > 0 and stopped <= 0:
+            continue
+        if raw > 0 or defense_against(user, foe) < 0.7:
+            blocked = True
+    if not blocked:
+        return 0.0
+    pressure = _pressure(user, live, observation)
+    if pressure < 0.5:
+        return 0.0
+    bonus = 180.0
+    foe_tail = side_has(observation.get("opponent_side_conditions"), "tailwind")
+    before = speed(user, False)
+    after = speed(user, True)
+    flips = sum(1 for foe in live if before <= speed(foe, foe_tail) < after)
+    if flips:
+        bonus += 90.0 * min(flips, 2)
+    return bonus
+
+
+def _synergy(
+    first: dict,
+    second: dict,
+    actor_a: dict | None = None,
+    actor_b: dict | None = None,
+    foes: list[dict] | None = None,
+    observation: dict | None = None,
+) -> float:
     bonus = 0.0
     ids = {_folded_move(first), _folded_move(second)}
     # Two Tailwinds set the same field. One of the moves does nothing.
     if _folded_move(first) == "tailwind" and _folded_move(second) == "tailwind":
-        bonus -= 250
+        bonus -= 700
     powers = [
         (first.get("info") or {}).get("base_power", 0) if first["kind"] == "move" else 0,
         (second.get("info") or {}).get("base_power", 0) if second["kind"] == "move" else 0,
@@ -2685,6 +3857,7 @@ def _synergy(first: dict, second: dict) -> float:
         bonus += 20
     if "fakeout" in ids and max(powers) > 0:
         bonus += 12
+    bonus += _tailwind_protect_bonus(first, second, actor_a, actor_b, foes or [], observation or {})
     if (
         first["kind"] == "move"
         and second["kind"] == "move"
@@ -2697,33 +3870,70 @@ def _synergy(first: dict, second: dict) -> float:
     return bonus
 
 
+def _spread_scale(move_id: object, target: int, recipients: list[dict], observation: dict) -> float:
+    """Doubles spread modifier. Earthquake stays at 0.75 while a partner is out.
+
+    A target of 0 reaches every live foe. A named foe slot is one foe, but an
+    all-adjacent move still hits the partner, so it is a spread whenever that
+    partner is on the field. One Pokémon and no partner is full power.
+    """
+    live_foes = sum(1 for foe in recipients if foe and not is_fainted(foe))
+    foe_hits = live_foes if target == 0 else min(live_foes, 1)
+    partner = _hits_partner(move_id) and _partner_alive(observation)
+    if foe_hits + (1 if partner else 0) > 1:
+        return 0.75
+    return 1.0
+
+
+def _partner_alive(observation: dict | None) -> bool:
+    actives = (observation or {}).get("active_pokemon") or []
+    if not isinstance(actives, list):
+        return False
+    return sum(1 for mon in actives if isinstance(mon, dict) and not is_fainted(mon)) >= 2
+
+
 def _friendly_fire(choice: dict, ally: dict | None, observation: dict) -> float:
+    """Expected damage this move deals our partner, weighed against clicking it.
+
+    Absorb abilities, Levitate, and type immunities take nothing. Telepathy
+    ignores every hit from its partner. Earthquake, Surf, and the other
+    all-adjacent moves hit the partner whichever foe slot the template names.
+    A small splash costs its damage percent. A chunk of the partner is
+    weighed again, so a safer move wins unless the spread is doing much more.
+    Knocking the partner out costs as much as losing that Pokémon.
+    """
     if choice["kind"] != "move" or is_fainted(ally):
         return 0.0
     info = choice.get("info") or {}
-    move_id = info.get("move_id")
-    hits_ally = (choice.get("target") == 0 and move_id in ALLY_HIT_SPREAD) or (
-        (choice.get("target") or 0) < 0 and info.get("base_power", 0) > 0 and move_id not in ALLY_BENEFIT
+    move_id = info.get("move_id") or ""
+    target = choice.get("target") or 0
+    spread = _hits_partner(move_id)
+    hits_ally = spread or (target < 0 and info.get("base_power", 0) > 0 and move_id not in ALLY_BENEFIT)
+    if not hits_ally or ability_of(ally) == "telepathy":
+        return 0.0
+    fraction = _hit_fraction(
+        info.get("_actor") or {},
+        ally,
+        info.get("move_type") or "",
+        info.get("category") or "",
+        float(info.get("base_power") or 0),
+        float(info.get("accuracy") or 1),
+        observation,
+        observation.get("side_conditions"),
+        move_id=move_id,
+        allied=True,
     )
-    if not hits_ally:
+    if spread:
+        fraction *= 0.75
+    if fraction <= 0:
         return 0.0
-    if info.get("move_type") == "ground" and _ignores_ground(ally):
-        return 0.0
-    if effectiveness(info.get("move_type") or "", mon_types(ally)) == 0:
-        return 0.0
-    return _spread_chip(info, ally, observation)
-
-
-def _spread_chip(info: dict, ally: dict, observation: dict) -> float:
-    category = info.get("category") or "physical"
-    attack_key = "atk" if category == "physical" else "spa"
-    defense_key = "def" if category == "physical" else "spd"
-    actor = info.get("_actor") or {}
-    effect = effectiveness(info.get("move_type") or "", mon_types(ally))
-    stab = 1.5 if info.get("move_type") in mon_types(actor) else 1.0
-    raw = ((2 * 50 / 5 + 2) * (info.get("base_power") or 0) * battle_stat(actor, attack_key) / max(battle_stat(ally, defense_key), 1)) / 50 + 2
-    damage = raw * stab * effect * weather_multiplier(info.get("move_type") or "", observation.get("weather")) * (info.get("accuracy") or 1)
-    return 100 * damage / hp_remaining(ally)
+    dealt = min(fraction, 1.5)
+    cost = 100 * dealt
+    if dealt >= 0.30:
+        cost += 160 * min(dealt, 1.0)
+    if dealt >= 1:
+        cost += 100
+    return cost
 
 
 def _ignores_ground(mon: dict | None) -> bool:
@@ -2734,17 +3944,37 @@ def _ignores_ground(mon: dict | None) -> bool:
     return ability_of(mon) in {"levitate", "eartheater"} or item_of(mon) == "airballoon"
 
 
+def _multihit_spec(move_id: str) -> object:
+    """The ``multihit`` field from moves.json: an int, a ``[min, max]`` pair, or None."""
+    folded = fold_species(move_id)
+    if "multihit" in _move_entry(folded):
+        return _move_entry(folded).get("multihit")
+    if folded == "surgingstrikes":
+        return 3
+    if folded in {"iciclespear", "scaleshot", "bulletseed", "rockblast", "pinmissile", "tailslap"}:
+        return [2, 5]
+    return None
+
+
 def _stamina_hit_schedule(move_id: str) -> list[tuple[float, bool]]:
     """Each hit's power scale, and whether that hit is a critical hit.
 
     A 2–5 hit move is checked at five hits, because that is the roll that
     gives Stamina five Defense stages. Surging Strikes is three critical hits.
+    Triple Axel and Triple Kick climb in power. Population Bomb and Dragon
+    Darts use the fixed count from moves.json.
     """
     folded = fold_species(move_id)
     if folded == "surgingstrikes":
         return [(1.5, True), (1.5, True), (1.5, True)]
-    if folded in {"iciclespear", "scaleshot", "bulletseed", "rockblast", "pinmissile", "tailslap"}:
+    spec = _multihit_spec(move_id)
+    if folded in {"tripleaxel", "triplekick"}:
+        hits = spec if isinstance(spec, int) else 3
+        return [(float(hit), False) for hit in range(1, hits + 1)]
+    if isinstance(spec, list):
         return [(1.0, False)] * 5
+    if isinstance(spec, int) and spec > 1:
+        return [(1.0, False)] * spec
     return []
 
 
@@ -2753,12 +3983,26 @@ def _multi_hit_multiplier(move_id: str, attacker: dict | None) -> float:
 
     Surging Strikes is always three hits and always a critical hit. Loaded Dice
     makes a 2–5 hit move strike 4 or 5 times; without it the average is 3.
+    A fixed count comes from moves.json: Dragon Darts is 2, Population Bomb is
+    10 hits that each check accuracy and stop on a miss. Triple Axel hits at
+    1x, then 2x, then 3x the listed power.
     """
     folded = fold_species(move_id)
     if folded == "surgingstrikes":
         return 3 * 1.5
-    if folded in {"iciclespear", "scaleshot", "bulletseed", "rockblast", "pinmissile", "tailslap"}:
+    spec = _multihit_spec(move_id)
+    if isinstance(spec, list):
         return 4.5 if item_of(attacker) == "loadeddice" else 3
+    if folded in {"tripleaxel", "triplekick"}:
+        hits = spec if isinstance(spec, int) else 3
+        return float(sum(range(1, hits + 1)))
+    if folded == "populationbomb" and isinstance(spec, int) and spec > 1:
+        accuracy = _move_entry(folded).get("accuracy")
+        chance = 0.9 if accuracy in (None, True) else float(accuracy) / (100.0 if float(accuracy) > 1 else 1.0)
+        chance = max(0.0, min(0.99, chance))
+        return chance * (1 - chance ** spec) / (1 - chance)
+    if isinstance(spec, int) and spec > 1:
+        return float(spec)
     return 1.0
 
 
@@ -2793,11 +4037,24 @@ def _hit_fraction(
     move_id: str = "",
     power_scale: float | None = None,
     crit: bool = False,
+    allied: bool = False,
 ) -> float:
-    """Estimated damage as a fraction of the defender's remaining HP."""
+    """Estimated damage as a fraction of the defender's remaining HP.
+
+    The result is multiplied by ``accuracy``. Pass 1 when the question is
+    whether a hit that lands knocks the defender out. ``allied`` marks a hit
+    on our own partner, whose Intimidate does not lower the attacker.
+    """
     if fold_species(move_id) in PERCENT_HP_MOVES:
-        return 0.5 * max(0.0, min(1.0, accuracy)) * _overlord_multiplier(attacker, observation)
+        if is_fainted(defender) or _type_effect(move_id, move_type, mon_types(defender)) == 0:
+            return 0.0
+        return 0.5 * max(0.0, min(1.0, accuracy))
     if not attacker or is_fainted(defender) or power <= 0:
+        return 0.0
+    move_type, power = _move_as_used(attacker, move_id, move_type, power, observation)
+    if fold_species(move_id) in {"eruption", "waterspout", "dragonenergy"}:
+        power *= hp_fraction(attacker)
+    if power <= 0:
         return 0.0
     if category not in {"physical", "special"}:
         physical = battle_stat(attacker, "atk") / max(1.0, battle_stat(defender, "def"))
@@ -2805,35 +4062,54 @@ def _hit_fraction(
         category = "physical" if physical >= special else "special"
     attack_stat, defense_stat, uses_target_attack = _attack_defense_stats(move_id, category)
     attack_source = defender if uses_target_attack else attacker
-    attack = battle_stat(attack_source, attack_stat)
+    # Unaware ignores the other Pokémon's stages. Ruin lowers one stat of every
+    # other Pokémon on the field, and it does not stack with itself.
+    ignore_attack_stages = ability_of(defender) == "unaware" and not uses_target_attack
+    ignore_attack_stages = ignore_attack_stages or (ability_of(attacker) == "unaware" and uses_target_attack)
+    ignore_defense_stages = ability_of(attacker) == "unaware"
+    attack = battle_stat(attack_source, attack_stat, ignore_stages=ignore_attack_stages)
+    attack *= _ruin_factor(attack_source, attack_stat, observation, (attacker, defender))
     ability = ability_of(attacker)
-    guts = ability == "guts" and item_of(attacker) == "flameorb"
+    guts = _guts_active(attacker) and not uses_target_attack
     if attack_stat == "atk" and not uses_target_attack and ability in {"hugepower", "purepower"}:
         attack *= 2
-    if attack_stat == "atk" and not uses_target_attack and guts:
+    if attack_stat == "atk" and guts:
         attack *= 1.5
-    if attack_stat == "atk" and not uses_target_attack and ability_of(defender) == "intimidate":
-        stage = boost_stage(attack_source or {}, "atk")
-        if stage > -6:
-            # Intimidate drops Attack one stage from wherever it already is.
-            attack *= stage_multiplier(stage - 1) / stage_multiplier(stage)
+    if (
+        attack_stat == "atk"
+        and not uses_target_attack
+        and not allied
+        and ability_of(defender) == "intimidate"
+        and not isinstance((attack_source or {}).get("boosts"), dict)
+    ):
+        # Without reported stages, assume the Intimidate drop. Reported
+        # stages already include it.
+        attack *= stage_multiplier(-1)
     used_power = power * 1.5 if ability == "technician" and power <= 60 else power
-    if guts and fold_species(move_id) == "facade":
+    if fold_species(move_id) == "facade" and _statused(attack_source):
         used_power *= 2
     used_power *= _multi_hit_multiplier(move_id, attacker) if power_scale is None else power_scale
-    effect = effectiveness(move_type, mon_types(defender))
+    effect = _type_effect(move_id, move_type, mon_types(defender))
     if move_type == "ground" and _ignores_ground(defender):
         effect = 0
     if ability_of(defender) in TYPE_IMMUNE.get(move_type, ()):
         effect = 0
+    flags = _move_flags(move_id)
+    if "sound" in flags and ability_of(defender) == "soundproof":
+        effect = 0
+    if "bullet" in flags and ability_of(defender) == "bulletproof":
+        effect = 0
+    if "powder" in flags and _powder_immune(defender):
+        effect = 0
     if effect == 0:
         return 0.0
-    defense = battle_stat(defender, defense_stat)
-    if crit:
+    defense = battle_stat(defender, defense_stat, ignore_stages=ignore_defense_stages)
+    if crit and not ignore_defense_stages:
         # A critical hit ignores the defender's positive stages in the stat it hits.
         stage = boost_stage(defender, defense_stat)
         if stage > 0:
             defense /= stage_multiplier(stage)
+    defense *= _ruin_factor(defender, defense_stat, observation, (attacker, defender))
     defense *= _defense_item_multiplier(item_of(defender), "physical" if defense_stat == "def" else "special")
     stab = 1.5 if move_type and move_type in mon_types(attacker) else 1.0
     if stab > 1 and ability == "adaptability":
@@ -2841,10 +4117,48 @@ def _hit_fraction(
     weather = weather_multiplier(move_type, (observation or {}).get("weather"))
     screen = screen_multiplier("physical" if defense_stat == "def" else category, screens)
     raw = ((2 * 50 / 5 + 2) * used_power * attack / max(defense, 1)) / 50 + 2
-    damage = raw * stab * effect * weather * screen * accuracy
+    damage = raw * DAMAGE_ROLL * stab * effect * weather * screen * accuracy
+    damage *= _terrain_multiplier(move_type, attacker, observation)
+    damage *= _grassy_ground_multiplier(move_id, defender, observation)
     damage *= _offense_item_multiplier(item_of(attacker), move_type, category, effect, attack_stat)
     damage *= _overlord_multiplier(attacker, observation)
+    if (
+        attack_stat == "atk"
+        and _is_burned(attack_source)
+        and not _guts_active(attack_source)
+        and fold_species(move_id) != "facade"
+    ):
+        damage *= 0.5
+    if ability_of(defender) == "multiscale" and _at_full_hp(defender):
+        damage *= 0.5
     return damage / hp_remaining(defender)
+
+
+_RUIN_STAT = {"tabletsofruin": "atk", "swordofruin": "def", "vesselofruin": "spa", "beadsofruin": "spd"}
+
+
+def _field_pokemon(observation: dict | None) -> list[dict]:
+    if not observation:
+        return []
+    found = []
+    for key in ("active_pokemon", "opponent_active_pokemon", "opponent_active"):
+        raw = observation.get(key) or []
+        if isinstance(raw, dict):
+            raw = list(raw.values())
+        if isinstance(raw, list):
+            found.extend(entry for entry in raw if isinstance(entry, dict))
+    return found
+
+
+def _ruin_factor(mon: dict | None, stat: str, observation: dict | None, company: tuple) -> float:
+    """0.75 when another Pokémon on the field has the Ruin ability that lowers this stat."""
+    ruin = next((ability for ability, lowered in _RUIN_STAT.items() if lowered == stat), "")
+    if not ruin or not mon or ability_of(mon) == ruin:
+        return 1.0
+    for other in list(company) + _field_pokemon(observation):
+        if other and other is not mon and not is_fainted(other) and ability_of(other) == ruin:
+            return 0.75
+    return 1.0
 
 
 def _stamina_multihit_fraction(
@@ -2891,14 +4205,18 @@ def _incoming_fraction(
     *,
     blocked_by_protect: bool = False,
 ) -> float:
+    if _immobilized(attacker):
+        return 0.0
     screens = (observation or {}).get("side_conditions")
     best = 0.0
     for move in moves_for(attacker):
         move_id = str(move.get("id") or move.get("name") or "")
+        if fold_species(move_id) == "fakeout" and not _fake_out_ready(observation, attacker, side="foe"):
+            continue
         category = str(move.get("category") or "")
         if blocked_by_protect and _hits_through_protect(attacker, move_id, category):
             continue
-        priority = int(move.get("priority") or 0)
+        priority = _priority_from_move(attacker, move, observation)
         if _priority_fails_against(priority, defender, observation):
             continue
         best = max(best, _hit_fraction(
@@ -2907,7 +4225,7 @@ def _incoming_fraction(
             str(move.get("type") or ""),
             category,
             float(move.get("base_power") or 0),
-            float(move.get("accuracy") or 1),
+            1.0,
             observation,
             screens,
             move_id=move_id,

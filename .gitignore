@@ -1,3 +1,7 @@
 cache/
 draft_report.json
 .env
+__pycache__/
+*.pyc
+*.tmp
+draft_pool.lock

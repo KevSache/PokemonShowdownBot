@@ -98,6 +98,11 @@ def main() -> None:
         game = parse_log(data.get("log") or "")
         if game is not None:
             parsed.append(game)
+    if not parsed:
+        raise SystemExit(
+            f"No finished games in {CACHE} ({files} replay files). "
+            "Download replays with draft_format_report.py first; set_dataset.json was not changed."
+        )
     counts: Counter[frozenset[str]] = Counter(frozenset(game["rules"]) for game in parsed)
     modal, modal_games = counts.most_common(1)[0]
     kept = [game for game in parsed if frozenset(game["rules"]) == modal]
