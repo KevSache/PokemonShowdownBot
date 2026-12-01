@@ -25,10 +25,14 @@ def create_agent():
 
         from battle_agent import battle_action
 
-        decision = battle_action(getattr(state, "raw", None) or {})
+        raw = getattr(state, "raw", None) or {}
+        decision = battle_action(raw)
         if decision is None:
             legal = getattr(state, "legal_actions", None) or []
             return legal[0] if legal else None
+        from move_check import review_decision
+
+        decision = review_decision(decision, raw)
         return WithReasoning(decision["action"], decision.get("reasoning_summary") or "")
 
     return choose_action

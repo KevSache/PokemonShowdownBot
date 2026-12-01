@@ -759,7 +759,6 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     lead_names = {id(mon) for mon in leads}
     bring = [mon["species"] for mon in leads] + [mon["species"] for mon in group if id(mon) not in lead_names]
     lead_ids = [mon["species"] for mon in leads]
-    _announce_preview([mon["species"] for mon in mons], [foe.get("species") or foe.get("name") or "" for foe in foes], bring, lead_ids)
     return {"type": "select_lineup", "bring": bring, "leads": lead_ids}
 
 
@@ -1061,132 +1060,8 @@ def choose_draft(state: dict) -> dict | None:
             best = card
     if best is None:
         return None
-    _announce_draft(state, owned, foes, options, best, float(best_score or 0))
     return {"type": "draft_pick", "card_id": best["card_id"]}
 
-
-def top_duos(species: list[str], *, limit: int = 8, touching: set[str] | None = None) -> list[dict]:
-    """Highest-scoring recorded pairs among these species.
-
-    ``touching`` limits the list to pairs that include one of those folded names.
-    """
-    unique: list[str] = []
-    seen: set[str] = set()
-    for name in species:
-        key = fold_species(name)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        unique.append(str(name))
-    rows = []
-    for left, right in combinations(unique, 2):
-        left_key, right_key = fold_species(left), fold_species(right)
-        if touching is not None and left_key not in touching and right_key not in touching:
-            continue
-        pair = _prior_row("pairs", _pair_key(left, right))
-        if not pair:
-            continue
-        games = int(pair.get("games") or 0)
-        win_rate = pair.get("win_rate")
-        score = usage_score(games, win_rate)
-        if score <= 0:
-            continue
-        left_name = _name_from_pair(left, pair)
-        right_name = _name_from_pair(right, pair)
-        if left_name > right_name:
-            left_name, right_name = right_name, left_name
-        rows.append({
-            "left": left_name,
-            "right": right_name,
-            "games": games,
-            "wins": int(pair.get("wins") or 0),
-            "losses": int(pair.get("losses") or 0),
-            "win_rate": win_rate,
-            "score": score,
-        })
-    rows.sort(key=lambda row: (-row["score"], row["left"], row["right"]))
-    return rows[:limit]
-
-
-def _name_from_pair(species: str, pair: dict) -> str:
-    folded = fold_species(species)
-    for name in pair.get("pokemon") or []:
-        if fold_species(name) == folded:
-            return str(name)
-    return str(species)
-
-
-def _duo_lines(rows: list[dict]) -> list[str]:
-    if not rows:
-        return ["  (no recorded duos)"]
-    lines = []
-    for index, row in enumerate(rows, start=1):
-        rate = row.get("win_rate")
-        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
-        lines.append(
-            f"  {index}. {row['left']} + {row['right']}"
-            f"  score {row['score']:.0f}"
-            f"  {row['games']} games"
-            f"  {row['wins']}-{row['losses']}"
-            f"  win {rate_text}"
-        )
-    return lines
-
-
-def _print_block(lines: list[str]) -> None:
-    sys.stdout.write("\n".join(lines) + "\n")
-    sys.stdout.flush()
-
-
-def _announce_draft(state: dict, owned: list[str], foes: list[str], options: list[dict], chosen: dict, total: float) -> None:
-    observation = state.get("observation") or {}
-    pick = observation.get("pick_number")
-    pool = [str(card.get("species") or card.get("name") or card.get("card_id") or "") for card in options]
-    species = str(chosen.get("species") or chosen.get("name") or chosen.get("card_id") or "")
-    lines = [
-        f"[draft] pick {pick if pick is not None else '?'}  roster: {', '.join(owned) if owned else '(empty)'}",
-        "Top duos still available:",
-        *_duo_lines(top_duos(pool)),
-    ]
-    if owned:
-        lines.append("Top duos with our roster:")
-        lines.extend(_duo_lines(top_duos(pool + owned, touching={fold_species(name) for name in owned})))
-    lines.append(f"Picking {species}  total {total:.0f}")
-    solo = _prior_row("pokemon", fold_species(species))
-    if solo:
-        games = int(solo.get("games") or 0)
-        rate = solo.get("win_rate")
-        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
-        lines.append(f"  own record  score {usage_score(games, rate):.0f}  {games} games  win {rate_text}")
-    lines.extend(_matchup_lines(species, owned, foes))
-    for mate in owned:
-        pair = _prior_row("pairs", _pair_key(species, mate))
-        if not pair:
-            continue
-        games = int(pair.get("games") or 0)
-        rate = pair.get("win_rate")
-        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
-        lines.append(
-            f"  with {_name_from_pair(mate, pair)}"
-            f"  score {usage_score(games, rate):.0f}"
-            f"  {games} games"
-            f"  {int(pair.get('wins') or 0)}-{int(pair.get('losses') or 0)}"
-            f"  win {rate_text}"
-        )
-        if games >= SYNERGY_GAMES:
-            lines.append(f"  played together  score {games:.0f}  {games} games")
-    _print_block(lines)
-
-
-def _announce_preview(our_names: list[str], foe_names: list[str], bring: list[str], leads: list[str]) -> None:
-    _print_block([
-        "[team preview] our top duos:",
-        *_duo_lines(top_duos([name for name in our_names if name])),
-        "Opponent top duos:",
-        *_duo_lines(top_duos([name for name in foe_names if name])),
-        "Bring: " + ", ".join(bring),
-        "Lead: " + " and ".join(leads),
-    ])
 
 
 # A pair on this many squads is a core the format keeps playing. Win rate is
@@ -1328,50 +1203,6 @@ def _matchup_bonus(species: str, owned: list[str], foes: list[str]) -> float:
             bonus += sum(margins) / len(margins)
     return bonus
 
-
-def _matchup_lines(species: str, owned: list[str], foes: list[str]) -> list[str]:
-    lines = []
-    for foe in foes:
-        row = _into_row("into", fold_species(species), foe)
-        if not row:
-            continue
-        games = int(row.get("games") or 0)
-        rate = row.get("win_rate")
-        rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
-        lines.append(
-            f"  into {row.get('name') or foe}"
-            f"  score {usage_score(games, rate):.0f}"
-            f"  {games} games"
-            f"  {int(row.get('wins') or 0)}-{int(row.get('losses') or 0)}"
-            f"  win {rate_text}"
-        )
-    for mate in owned:
-        if fold_species(mate) == fold_species(species):
-            continue
-        for foe in foes:
-            row = _into_row("pair_into", _pair_key(species, mate), foe)
-            if not row:
-                continue
-            games = int(row.get("games") or 0)
-            rate = row.get("win_rate")
-            rate_text = "n/a" if rate is None else f"{float(rate) * 100:.1f}%"
-            lines.append(
-                f"  with {mate} into {row.get('name') or foe}"
-                f"  score {usage_score(games, rate):.0f}"
-                f"  {games} games"
-                f"  win {rate_text}"
-            )
-    mon = _board_mon(species)
-    for foe_name in foes:
-        foe = _board_mon(foe_name)
-        dealt = _best_hit_fraction(mon, foe)
-        taken = _best_hit_fraction(foe, mon)
-        lines.append(
-            f"  board into {foe_name}"
-            f"  dealt {dealt:.2f}  taken {taken:.2f}"
-            f"  own answer {_individual_confirms(mon, foe):.0%}"
-        )
-    return lines
 
 
 def _into_row(table: str, key: str, foe: str) -> dict | None:
@@ -1668,27 +1499,6 @@ def _prepare_checks(observation: dict) -> None:
             "target_mon": foe,
         })
     observation["_checks"] = {"locks": locks, "ours": ours}
-    active = observation.get("opponent_active_pokemon") or observation.get("opponent_active") or []
-    if isinstance(active, dict):
-        active = list(active.values())
-    active_foes = [with_known_set(mon) for mon in active if isinstance(mon, dict)]
-    _log_checks(observation, locks, active_foes)
-
-
-def _log_checks(observation: dict, locks: list[dict], foes: list[dict]) -> None:
-    session = str(observation.get("_session_id") or "")
-    notes = []
-    for lock in locks:
-        verb = "can hit" if _lock_open(lock, lock["answer_mon"], foes, observation) else "holding for"
-        answer = lock["answer_mon"].get("species") or lock["answer"]
-        target = lock["target_mon"].get("species") or lock["target"]
-        notes.append(f"{answer} {verb} {target}")
-    key = tuple(notes)
-    if _CHECK_NOTE.get(session) == key:
-        return
-    _CHECK_NOTE[session] = key
-    if notes:
-        _print_block(["[checks] " + note for note in notes])
 
 
 def choose_doubles_turn(observation: dict, template: dict) -> dict:
@@ -2109,7 +1919,6 @@ PRIORITY_SURVIVAL_BONUS = 200.0
 CHECK_FRACTION = 0.7
 CHECK_PRESERVE = 160.0
 CHECK_STRIKE = 220.0
-_CHECK_NOTE: dict[str, tuple] = {}
 _PROTECT_LOGIC: dict[str, str] = {}
 _PROTECT_WATCH: dict[str, list[dict]] = {}
 _PROTECT_SKIP: dict[str, set[str]] = {}

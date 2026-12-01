@@ -1428,7 +1428,7 @@ class DraftTests(unittest.TestCase):
         call = battle_action(state)
         self.assertEqual(call["action"]["card_id"], "vgc-archaludon")
 
-    def test_draft_and_preview_print_the_top_duos(self):
+    def test_draft_and_preview_leave_the_console_to_the_check(self):
         use_draft_prior({
             "pokemon": {
                 "archaludon": {"name": "Archaludon", "games": 20, "wins": 10, "losses": 10, "win_rate": 0.5},
@@ -1453,11 +1453,7 @@ class DraftTests(unittest.TestCase):
                 ],
                 [],
             ))
-        draft_text = draft_output.getvalue()
-        self.assertIn("Archaludon + Pelipper", draft_text)
-        self.assertIn("200 games", draft_text)
-        self.assertIn("140-60", draft_text)
-        self.assertIn("win 70.0%", draft_text)
+        self.assertEqual(draft_output.getvalue(), "")
 
         preview_output = io.StringIO()
         with redirect_stdout(preview_output):
@@ -1468,11 +1464,7 @@ class DraftTests(unittest.TestCase):
                 },
                 {"roster": ["archaludon", "pelipper"]},
             )
-        preview_text = preview_output.getvalue()
-        self.assertIn("[team preview] our top duos:", preview_text)
-        self.assertIn("Archaludon + Pelipper", preview_text)
-        self.assertIn("Bring:", preview_text)
-        self.assertIn("Lead:", preview_text)
+        self.assertEqual(preview_output.getvalue(), "")
 
     def test_draft_pool_counts_a_pokemon_once_per_match(self):
         pelipper = {
@@ -1699,6 +1691,117 @@ def _draft_state(cards: list[dict], owned: list[str]) -> dict:
             ]
         },
     }
+
+
+class CheckTests(unittest.TestCase):
+    def test_groq_can_replace_a_failed_fake_out(self):
+        from move_check import review_decision
+
+        decision, state = _check_turn()
+        reply = (
+            '{"verdict":"fail","failure":"fakeout","replacement":'
+            '{"slot_0":{"type":"move","move_id":"knockoff","target":1},"slot_1":{"type":"pass"}}}'
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            reviewed = review_decision(decision, state, post=lambda prompt: reply)
+        text = output.getvalue()
+        self.assertIn("slot 0: move fakeout target 1 | move knockoff target 1", text)
+        self.assertIn("program: slot 0 move fakeout target 1 | slot 1 pass", text)
+        self.assertIn("ai: fail fakeout", text)
+        self.assertIn("played: slot 0 move knockoff target 1 | slot 1 pass", text)
+        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "knockoff")
+        self.assertIn("Check: fail fakeout.", reviewed["reasoning_summary"])
+
+    def test_an_agreement_keeps_the_program_action(self):
+        from move_check import review_decision
+
+        decision, state = _check_turn()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            reviewed = review_decision(decision, state, post=lambda prompt: '{"verdict":"ok"}')
+        self.assertIn("ai: ok", output.getvalue())
+        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
+
+    def test_an_illegal_or_unreadable_reply_is_ignored(self):
+        from move_check import review_decision
+
+        decision, state = _check_turn()
+        illegal = (
+            '{"verdict":"fail","failure":"fakeout","replacement":'
+            '{"slot_0":{"type":"move","move_id":"tackle","target":1},"slot_1":{"type":"pass"}}}'
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            reviewed = review_decision(decision, state, post=lambda prompt: illegal)
+        self.assertIn("ai: kept (illegal fakeout)", output.getvalue())
+        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            reviewed = review_decision(decision, state, post=lambda prompt: "I would switch")
+        self.assertIn("ai: kept (unreadable reply)", output.getvalue())
+        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
+
+    def test_a_missing_key_keeps_the_action_without_calling_out(self):
+        import os
+
+        from move_check import review_decision
+
+        saved = {name: os.environ.get(name) for name in ("LLM_API_KEY", "GROQ_API_KEY")}
+        os.environ["LLM_API_KEY"] = ""
+        os.environ["GROQ_API_KEY"] = ""
+        try:
+            decision, state = _check_turn()
+            output = io.StringIO()
+            with redirect_stdout(output):
+                reviewed = review_decision(decision, state)
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+        self.assertIn("ai: kept (no API key)", output.getvalue())
+        self.assertIn("options:", output.getvalue())
+        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
+
+
+def _check_turn() -> tuple[dict, dict]:
+    decision = {
+        "action": {
+            "type": "doubles_turn",
+            "slot_0": {"type": "move", "move_id": "fakeout", "target": 1},
+            "slot_1": {"type": "pass"},
+        },
+        "reasoning_summary": "Slot A uses fakeout at target 1. Slot B passes.",
+    }
+    state = {
+        "phase": "moving",
+        "session_id": "check-test",
+        "observation": {
+            "turn": 4,
+            "active_pokemon": [{"species": "Incineroar", "current_hp": 80, "max_hp": 100}],
+            "opponent_active_pokemon": [{"species": "Flutter Mane"}, {"fainted": True}],
+        },
+        "legal_actions": {
+            "actions": [{
+                "input": {
+                    "action": {
+                        "type": "doubles_turn",
+                        "slots": [
+                            {"slot": 0, "options": [
+                                {"type": "move", "move_id": "fakeout", "targets": [1]},
+                                {"type": "move", "move_id": "knockoff", "targets": [1]},
+                            ]},
+                            {"slot": 1, "options": [{"type": "pass"}]},
+                        ],
+                    }
+                }
+            }]
+        },
+    }
+    return decision, state
 
 
 if __name__ == "__main__":
