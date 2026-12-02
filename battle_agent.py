@@ -1158,7 +1158,8 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     well they take a hit back. The two leads are the pair with the best of
     those matchups, with a smaller push toward higher Speed. A pair that has
     shared a squad in at least 80 recorded games is led ahead of a merely
-    better type matchup.
+    better type matchup. A bulky attacker that the rest of the six cannot
+    one-shot adds its one or two answers to the four.
     """
     template = template or {}
     observation = observation or {}
@@ -1185,13 +1186,14 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
         return {"type": "select_lineup", "bring": names, "leads": names[:2]}
 
     best: tuple[float, tuple[int, ...], tuple[dict, ...], tuple[dict, ...]] | None = None
+    answers = _preview_answers(mons, foes)
     group_size = min(4, len(mons))
     lead_size = min(2, group_size)
     for indexes in combinations(range(len(mons)), group_size):
         group = tuple(mons[index] for index in indexes)
         for lead_indexes in combinations(indexes, lead_size):
             leads = tuple(mons[index] for index in lead_indexes)
-            score = _lineup_score(group, leads, foes)
+            score = _lineup_score(group, leads, foes, answers)
             rank = lead_indexes + indexes
             if best is None or score > best[0] or (score == best[0] and rank < best[1]):
                 best = (score, rank, group, leads)
@@ -1203,7 +1205,86 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     return {"type": "select_lineup", "bring": bring, "leads": lead_ids}
 
 
-def _lineup_score(group: tuple[dict, ...], leads: tuple[dict, ...], foes: list[dict]) -> float:
+# A neutral hit of about this much is a real attacker, not a support Pokémon.
+PREVIEW_OFFENSE = 0.34
+# Our best move removes this much of the threat before it counts as an answer.
+PREVIEW_CHECK = 0.65
+# Two Pokémon this close to a KO means the foe is not a one-answer threat.
+PREVIEW_OHKO = 0.85
+# Bringing the one answer, then the backup. Larger than a listed flex, so the
+# answer replaces that flex and the core stays.
+THREAT_ANSWER = 220.0
+THREAT_BACKUP = 90.0
+
+
+def _preview_answers(ours: list[dict], foes: list[dict]) -> list[str]:
+    """Up to two species that can hit an attacker the rest of the team cannot.
+
+    The foe has to deal real damage, and one-shotting it has to be hard: at
+    most one of our six reaches a real check, and two or more near-KOs means
+    it is not this kind of threat. The species are the best answer and one
+    backup. A team with no such attacker returns nothing.
+    """
+    seen: set[str] = set()
+    ranked: list[tuple[int, float, list[str]]] = []
+    for foe in foes:
+        if not foe or is_fainted(foe) or not moves_for(foe):
+            continue
+        key = fold_species(foe.get("species") or foe.get("name"))
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        hits = [(mon, _best_hit_fraction(mon, foe)) for mon in ours]
+        if not hits:
+            continue
+        values = sorted(dealt for _, dealt in hits)
+        median = values[len(values) // 2]
+        checks = sum(1 for _, dealt in hits if dealt >= PREVIEW_CHECK)
+        near = sum(1 for _, dealt in hits if dealt >= PREVIEW_OHKO)
+        if near >= 2 or checks >= 3 or median > 0.48:
+            continue
+        power = _offense_potential(foe) or 0.0
+        into_us = [_best_hit_fraction(foe, mon) for mon in ours]
+        if power < PREVIEW_OFFENSE and sum(dealt >= 0.5 for dealt in into_us) < 2:
+            continue
+        counters: list[str] = []
+        for mon, dealt in sorted(hits, key=lambda pair: pair[1], reverse=True):
+            if dealt < 0.5:
+                break
+            taken = _best_hit_fraction(foe, mon)
+            if dealt >= PREVIEW_CHECK or taken < 1.0:
+                counters.append(fold_species(mon.get("species") or mon.get("name")))
+            if len(counters) == 2:
+                break
+        if counters:
+            ranked.append((checks, -power, counters))
+    ranked.sort()
+    picked: list[str] = []
+    for _, _, counters in ranked[:2]:
+        for name in counters:
+            if name not in picked:
+                picked.append(name)
+            if len(picked) == 2:
+                return picked
+    return picked
+
+
+def _threat_bring_bonus(group: tuple[dict, ...], answers: list[str]) -> float:
+    if not answers:
+        return 0.0
+    have = {fold_species(mon.get("species") or mon.get("name")) for mon in group}
+    brought = [name for name in answers if name in have]
+    if not brought:
+        return 0.0
+    return THREAT_ANSWER + (THREAT_BACKUP if len(brought) >= 2 else 0.0)
+
+
+def _lineup_score(
+    group: tuple[dict, ...],
+    leads: tuple[dict, ...],
+    foes: list[dict],
+    answers: list[str] | None = None,
+) -> float:
     score = 0.0
     seen_types: dict[str, int] = {}
     for mon in group:
@@ -1236,6 +1317,7 @@ def _lineup_score(group: tuple[dict, ...], leads: tuple[dict, ...], foes: list[d
         if games >= SYNERGY_GAMES:
             score += games / 10.0
     score += _squad_lineup_bonus(group, leads)
+    score += _threat_bring_bonus(group, answers or [])
     return score
 
 

@@ -98,6 +98,56 @@ class LineupTests(unittest.TestCase):
         self.assertTrue(set(action["leads"]).issubset(action["bring"]))
         self.assertIn("blastoise", action["leads"])
 
+    def test_a_bulky_attacker_brings_its_one_answer(self):
+        from battle_agent import _preview_answers
+
+        def make(species, types, hp=90, atk=100, de=90, spa=100, spd=90, spe=80, moves=None):
+            card = {
+                "species": species,
+                "types": types,
+                "base_stats": {"hp": hp, "atk": atk, "def": de, "spa": spa, "spd": spd, "spe": spe},
+            }
+            if moves:
+                card["moves"] = moves
+            return card
+
+        fires = [
+            make("typhlosion", ["fire"], spa=109, spe=100, moves=["Flamethrower"]),
+            make("arcanine", ["fire"], atk=110, spe=95, moves=["Flare Blitz"]),
+            make("charizard", ["fire", "flying"], spa=109, spe=100, moves=["Flamethrower"]),
+            make("pyroar", ["fire", "normal"], spa=109, spe=68, moves=["Flamethrower"]),
+        ]
+        raichu = make("raichu", ["electric"], hp=60, spa=110, de=55, spd=80, spe=110, moves=["Thunderbolt"])
+        blastoise = make("blastoise", ["water"], spa=105, de=100, spd=105, moves=["Hydro Pump"])
+        wall = make(
+            "dondozo",
+            ["water"],
+            hp=150,
+            atk=100,
+            de=115,
+            spd=65,
+            spe=35,
+            moves=["Wave Crash", "Liquidation"],
+        )
+        grasses = [make(f"grass{i}", ["grass"], hp=80, de=70, spd=70) for i in range(5)]
+        ours = fires + [blastoise, raichu]
+        self.assertEqual(_preview_answers(ours, grasses + [wall]), ["raichu"])
+        action = choose_lineup(
+            {"your_roster": ours, "opponent_roster": grasses + [wall]},
+            {"roster": [card["species"] for card in ours]},
+        )
+        self.assertIn("raichu", action["bring"])
+
+        rillaboom = make("rillaboom", ["grass"], hp=100, atk=125, de=90, spd=70, spe=85, moves=["Wood Hammer"])
+        both = fires + [rillaboom, raichu]
+        self.assertEqual(set(_preview_answers(both, grasses + [wall])), {"raichu", "rillaboom"})
+        brought = choose_lineup(
+            {"your_roster": both, "opponent_roster": grasses + [wall]},
+            {"roster": [card["species"] for card in both]},
+        )
+        self.assertIn("raichu", brought["bring"])
+        self.assertIn("rillaboom", brought["bring"])
+
     def test_battle_action_packages_the_lineup(self):
         roster = [mon("blastoise", ["water"]), mon("charizard", ["fire"]), mon("venusaur", ["grass"]), mon("pikachu", ["electric"]), mon("snorlax", ["normal"]), mon("garchomp", ["dragon", "ground"])]
         state = {
