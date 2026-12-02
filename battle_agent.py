@@ -1522,6 +1522,8 @@ def choose_draft(state: dict) -> dict | None:
         for card in options
     }
     owned_folded = {fold_species(name) for name in owned}
+    held = _owned_mode_squad(owned_folded)
+    mode = _framework_mode(held.get("framework") or "") if held is not None else ""
     for card in options:
         species = str(card.get("species") or card.get("name") or "")
         score = _draft_score(species, owned, foes)
@@ -1529,6 +1531,9 @@ def choose_draft(state: dict) -> dict | None:
         # those rows cannot play, so the record must not start them anyway.
         if _rain_locked(species, owned_folded, legal) or _pelipper_without_attacker(species, owned_folded, legal):
             score -= 1_000_000
+        # The listed pieces are gone. Prefer a card that uses the mode we have.
+        if mode:
+            score += _mode_fit(species, mode)
         key = (score, str(card.get("card_id") or ""))
         if best is None or score > best_score or (score == best_score and key[1] < best_key):
             best_score = score
@@ -1657,13 +1662,14 @@ def _squad_speed(squad: dict) -> str:
 def _squad_target(options: list[dict], owned: list[str]) -> dict | None:
     """The next card of the squad we are building, when one can still be reached.
 
-    A row is open when at least two of its core members are owned or still
-    legal, and the first core name is one of them. That name is the mode
-    setter. A flex that is not in this pool is skipped. The row we already
-    own the most of wins, and a row whose core is all in the pool beats a
-    broken core. An equal core keeps the fuller row, then the better rank.
-    A row we have taken every reachable piece of does not start a different
-    row from nothing.
+    A row is open when its first core name, the mode setter, is owned or
+    still legal. Rain also needs Archaludon, Basculegion, or
+    Urshifu-Rapid-Strike, because Pelipper alone does not make rain. A
+    second core piece is no longer required: Farigiraf alone is still Trick
+    Room, and Tornadus alone is still Tailwind. A fuller core beats a
+    setter with nothing beside it, then the better rank. A flex that is not
+    in this pool is skipped. Once a finished row is owned, a different mode
+    is not opened from nothing.
     """
     owned_folded = {fold_species(name) for name in owned}
     legal = {
@@ -1679,8 +1685,11 @@ def _squad_target(options: list[dict], owned: list[str]) -> dict | None:
         core = [fold_species(name) for name in (squad.get("core") or squad.get("pokemon") or [])]
         if not core or (core[0] not in owned_folded and core[0] not in legal):
             continue
+        mode = _framework_mode(squad.get("framework") or "")
+        if mode == "rain" and not (RAIN_ATTACKERS & (owned_folded | legal)):
+            continue
         core_reachable = sum(1 for key in core if key in owned_folded or key in legal)
-        if core_reachable < 2 or sum(reachable) < 2:
+        if core_reachable < 1 or not any(reachable):
             continue
         have = sum(1 for key in folded if key in owned_folded)
         missing = next(
@@ -1723,8 +1732,12 @@ def _draft_notice(state: dict, owned: list[str], foes: list[str], squad: dict | 
     else:
         previous = _DRAFT_FOCUS.get(session)
     if squad is None:
-        text = _draft_fallback_text(previous, owned_folded, foes, picked)
-        _DRAFT_FOCUS.pop(session, None)
+        held = previous if _owns_mode(previous, owned_folded) else _owned_mode_squad(owned_folded)
+        text = _draft_fallback_text(held, owned_folded, foes, picked)
+        if held is not None:
+            _DRAFT_FOCUS[session] = held
+        else:
+            _DRAFT_FOCUS.pop(session, None)
         return text
     core = ", ".join(squad.get("core") or squad.get("pokemon") or [])
     if previous is None:
@@ -1751,6 +1764,37 @@ def _draft_notice(state: dict, owned: list[str], foes: list[str], squad: dict | 
     return text
 
 
+def _owns_mode(squad: dict | None, owned: set[str]) -> bool:
+    """True when this row's setter is owned, so the battle still has that mode.
+
+    Rain is the exception already used in the draft: Pelipper without a rain
+    attacker is not a rain team.
+    """
+    if not squad or not owned:
+        return False
+    core = squad.get("core") or squad.get("pokemon") or []
+    if not core or fold_species(core[0]) not in owned:
+        return False
+    if _framework_mode(squad.get("framework") or "") == "rain" and not (RAIN_ATTACKERS & owned):
+        return False
+    return True
+
+
+def _owned_mode_squad(owned: set[str]) -> dict | None:
+    """The best-ranked listed row whose setter we already drafted."""
+    best = None
+    best_key = None
+    for squad in _squads():
+        if not _owns_mode(squad, owned):
+            continue
+        overlap = sum(1 for name in squad.get("pokemon") or [] if fold_species(name) in owned)
+        key = (overlap, -squad["rank"])
+        if best_key is None or key > best_key:
+            best_key = key
+            best = squad
+    return best
+
+
 def _draft_fallback_text(previous: dict | None, owned_folded: set[str], foes: list[str], picked: str) -> str:
     if previous is None:
         return f"No listed team can be finished from this pool. Choosing {picked} by its record."
@@ -1758,12 +1802,10 @@ def _draft_fallback_text(previous: dict | None, owned_folded: set[str], foes: li
     if members and all(fold_species(name) in owned_folded for name in members):
         return f"{previous.get('framework')} is complete. Choosing {picked} by its record."
     taken = _taken_by_opponent(previous, owned_folded, foes)
+    held = f"Staying on {previous.get('framework')}. Choosing {picked} by its record."
     if taken:
-        return (
-            f"Opponent took {', '.join(taken)}. {previous.get('framework')} cannot be finished. "
-            f"No other listed team is open. Choosing {picked} by its record."
-        )
-    return f"{previous.get('framework')} cannot be finished from this pool. Choosing {picked} by its record."
+        return f"Opponent took {', '.join(taken)}. {held}"
+    return held
 
 
 def _taken_by_opponent(squad: dict, owned_folded: set[str], foes: list[str]) -> list[str]:
@@ -1844,7 +1886,14 @@ def _battle_plan(observation: dict | None) -> dict | None:
     """
     if not observation:
         return None
-    squad, _exact = _lineup_squad(tuple(_our_bench(observation).values()))
+    bench = tuple(_our_bench(observation).values())
+    squad, _exact = _lineup_squad(bench)
+    partial = False
+    if squad is None:
+        # The listed core was never finished. The setter we did draft is still
+        # the mode, so the battle sets Trick Room, Tailwind, or the weather.
+        squad = _owned_mode_squad({fold_species(mon.get("species")) for mon in bench})
+        partial = squad is not None
     if squad is None:
         return None
     core = squad.get("core") or squad.get("pokemon") or []
@@ -1855,6 +1904,7 @@ def _battle_plan(observation: dict | None) -> dict | None:
         "setter": core[0] if core else "",
         "speed": _squad_speed(squad),
         "framework": squad.get("framework") or "",
+        "partial": partial,
     }
 
 
@@ -2172,6 +2222,16 @@ def _squad_lineup_bonus(group: tuple[dict, ...], leads: tuple[dict, ...]) -> flo
     """
     squad, exact = _lineup_squad(group)
     if squad is None:
+        # No finished core. Leading the setter we do have is still the setup.
+        held = _owned_mode_squad({fold_species(mon.get("species")) for mon in group})
+        if held is None:
+            return 0.0
+        setter = _tailwind_lead(group, held) if _squad_speed(held) == "tailwind" else ""
+        if not setter:
+            core = held.get("core") or held.get("pokemon") or []
+            setter = fold_species(core[0]) if core else ""
+        if setter and setter in {fold_species(mon.get("species")) for mon in leads}:
+            return 140.0
         return 0.0
     # Rank 21 is the last step of the 20-point ladder. Later flex rows stay
     # above an unlisted four, and the setter bonus still separates them.
@@ -2413,6 +2473,11 @@ DRAFT_SPEED_WEIGHT = 2.0
 DENY_WEIGHT = 0.5
 # Once per role this roster does not already have.
 ROLE_BONUS = 70.0
+# A filler pick that uses the mode we already drafted. Larger than a normal
+# species record, so the card that benefits is taken ahead of a better record
+# that ignores the mode. A huge sample can still win.
+MODE_FIT = 2500.0
+_SUN_MOVES = {"solarbeam", "solarblade"}
 _SPEED_ROLE = SPEED_CONTROL | {"icywind", "electroweb"}
 
 
@@ -2441,6 +2506,91 @@ def _draft_speed_term(species: str, owned: list[str], foes: list[str]) -> float:
     if their_room:
         return DRAFT_SPEED_WEIGHT * 0.5 * (80 - spe)
     return DRAFT_SPEED_WEIGHT * spe
+
+
+def _listed_attack_types(species: str) -> set[str]:
+    """Types of the damaging moves on this card. Empty when the set is unknown."""
+    mon = _board_mon(species)
+    found = set()
+    for move in moves_for(mon):
+        move_id = fold_species(move.get("id") or move.get("name"))
+        move_type = fold_species(move.get("type") or _move_entry(move_id).get("type"))
+        if move_type:
+            found.add(move_type)
+        elif move_id in _SUN_MOVES:
+            found.add("grass")
+    for move_id in _card_move_ids(species):
+        if move_id in _SUN_MOVES:
+            found.add("grass")
+        move_type = fold_species(_move_entry(move_id).get("type"))
+        if move_type:
+            found.add(move_type)
+    return found
+
+
+def _mode_fit(species: str, mode: str) -> float:
+    """How well this card uses the mode whose setter we already drafted.
+
+    Trick Room wants a very slow attacker. Tailwind wants a middle Speed, the
+    band that outspeeds after the double and does not already. Rain wants
+    Water. Sun wants a Fire move or Solar Beam. Sand wants Rock, Ground, or
+    Steel, which do not take the chip.
+    """
+    if not mode:
+        return 0.0
+    mon = _board_mon(species)
+    spe = base_stat(mon, "spe")
+    types = set(mon_types(mon))
+    attacks = _listed_attack_types(species)
+    ability = ability_of(mon)
+    # A card whose moves are listed and none of them deal damage is support.
+    # Speed modes want an attacker. An unlisted set is scored on Speed alone.
+    listed = bool(_card_move_ids(species) or mon.get("moves"))
+    attacker = bool(moves_for(mon)) or not listed
+    if mode == "trickroom":
+        if not attacker:
+            return 0.0
+        if spe <= 50:
+            return MODE_FIT
+        if spe <= 70:
+            return MODE_FIT * 0.45
+        if spe >= 110:
+            return -MODE_FIT * 0.35
+        return 0.0
+    if mode == "tailwind":
+        if not attacker:
+            return 0.0
+        if 75 <= spe <= 110:
+            return MODE_FIT
+        if 60 <= spe < 75 or 111 <= spe <= 125:
+            return MODE_FIT * 0.4
+        return 0.0
+    if mode == "rain":
+        if "water" in types or ability == "swiftswim":
+            return MODE_FIT
+        if "water" in attacks:
+            return MODE_FIT * 0.6
+        if "fire" in types or "fire" in attacks:
+            return -MODE_FIT * 0.3
+        return 0.0
+    if mode == "sun":
+        move_ids = _card_move_ids(species) | {
+            fold_species(move.get("id") or move.get("name")) for move in moves_for(mon)
+        }
+        if ability in {"chlorophyll", "protosynthesis", "flowergift"} or move_ids & _SUN_MOVES or "fire" in attacks:
+            return MODE_FIT
+        if "fire" in types:
+            return MODE_FIT * 0.7
+        if "water" in types or "water" in attacks:
+            return -MODE_FIT * 0.3
+        return 0.0
+    if mode == "sand":
+        if ability in {"sandrush", "sandforce"}:
+            return MODE_FIT
+        if types & {"rock", "ground", "steel"}:
+            return MODE_FIT * 0.6
+        return 0.0
+    return 0.0
 
 
 def _card_roles(species: str) -> set[str]:
@@ -5016,6 +5166,45 @@ def _score_recover(info: dict, actor: dict, foes: list[dict], observation: dict,
     return score * max(0.0, 1.0 - faint)
 
 
+def _main_dealers(party: list[dict], skip: set[str]) -> list[dict]:
+    """The side's real attackers, not a setter or a Pokémon that only supports.
+
+    A Pokémon whose best hit is well below the hardest hitter on that side is
+    left out, so a slow redirector does not hide a fast attacker. Unknown
+    moves stay in: they might be the attacker.
+    """
+    living = []
+    for mon in party:
+        if not mon or is_fainted(mon) or _species_key(mon) in skip:
+            continue
+        if moves_for(mon) == [] and (mon.get("moves") or mon.get("known_moves")):
+            continue
+        living.append(mon)
+    if not living:
+        return []
+    offenses = [(mon, _offense_potential(mon)) for mon in living]
+    known = [off for _, off in offenses if off]
+    if not known:
+        return living
+    bar = 0.6 * max(known)
+    return [mon for mon, off in offenses if off is None or off >= bar]
+
+
+def _trick_room_helps_them(observation: dict, plan: dict) -> bool:
+    """True when every opposing attacker is slower than every one of ours.
+
+    Under Trick Room that is the order that moves their damage first.
+    """
+    setter = fold_species(plan.get("setter"))
+    ours = _main_dealers(list(_our_bench(observation).values()), {setter} if setter else set())
+    theirs = _main_dealers(_opponent_party(observation), set())
+    if not ours or not theirs:
+        return False
+    our_floor = min(speed(mon, _tailwind_up(observation)) for mon in ours)
+    their_tail = _tailwind_up(observation, opponent=True)
+    return all(speed(foe, their_tail) < our_floor for foe in theirs)
+
+
 def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, target: int = 0, slot: int = 0) -> float:
     move_id = info["move_id"]
     our_tailwind = _tailwind_up(observation)
@@ -5044,6 +5233,10 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
                 return 42
             return -400
         if plan and plan["mode"] == "trickroom":
+            # A finished core is the slow side. A setter alone is not: if their
+            # damage dealers are all slower than ours, the room moves them first.
+            if plan.get("partial") and _trick_room_helps_them(observation, plan):
+                return -400.0
             return 520.0
         return 42 if slower else 8
     if move_id in SPEED_CONTROL:

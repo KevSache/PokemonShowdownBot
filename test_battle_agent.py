@@ -1931,13 +1931,13 @@ class DraftTests(unittest.TestCase):
         use_draft_prior({
             "pokemon": {
                 "ironbundle": {"name": "Iron Bundle", "games": 40, "win_rate": 0.5},
-                "torkoal": {"name": "Torkoal", "games": 40, "win_rate": 0.5},
+                "snorlax": {"name": "Snorlax", "games": 40, "win_rate": 0.5},
             },
             "pairs": {},
         })
         state = _draft_state(
             [
-                {"card_id": "vgc-torkoal", "species": "Torkoal"},
+                {"card_id": "vgc-snorlax", "species": "Snorlax"},
                 {"card_id": "vgc-iron-bundle", "species": "Iron Bundle"},
             ],
             [],
@@ -2449,6 +2449,111 @@ class DraftTests(unittest.TestCase):
         opened = battle_action(_draft_state(with_attacker, []))
         self.assertEqual(opened["action"]["card_id"], "vgc-pelipper")
 
+    def test_a_setter_alone_keeps_its_mode(self):
+        from battle_agent import _battle_plan, _score_status
+
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-incineroar", "species": "Incineroar"},
+            {"card_id": "vgc-snorlax", "species": "Snorlax"},
+        ]
+        first = battle_action(_draft_state(cards, []))
+        self.assertEqual(first["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Trick Room", first["draft_plan"])
+        self.assertNotIn("No listed team", first["draft_plan"])
+        remaining = [card for card in cards if card["species"] != "Farigiraf"]
+        second = battle_action(_draft_state(remaining, ["Farigiraf"]))
+        self.assertNotEqual(second["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Staying on", second["draft_plan"])
+        self.assertIn("Trick Room", second["draft_plan"])
+        self.assertNotIn("No listed team", second["draft_plan"])
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Farigiraf"},
+                {"species": "Incineroar"},
+                {"species": "Snorlax"},
+                {"species": "Magikarp"},
+            ],
+            "active_pokemon": [mon("farigiraf", ["normal", "psychic"], spe=60)],
+            "opponent_active_pokemon": [mon("fluttermane", ["ghost", "fairy"], spe=135)],
+        }
+        self.assertEqual(_battle_plan(observation)["mode"], "trickroom")
+        room = {"move_id": "trickroom", "base_power": 0, "accuracy": 1, "priority": -7, "move_type": "psychic"}
+        self.assertGreater(
+            _score_status(room, observation["active_pokemon"][0], observation["opponent_active_pokemon"], observation),
+            400,
+        )
+
+    def test_filler_picks_use_the_mode(self):
+        from battle_agent import _mode_fit
+
+        use_squads(None)
+        use_known_sets({"venusaur": {"ability": "Overgrow", "item": "", "moves": ["Solar Beam", "Sludge Bomb"]}})
+        use_draft_prior({
+            "pokemon": {
+                "dragapult": {"name": "Dragapult", "games": 200, "win_rate": 0.55},
+                "mudsdale": {"name": "Mudsdale", "games": 20, "win_rate": 0.4},
+                "garchomp": {"name": "Garchomp", "games": 20, "win_rate": 0.4},
+                "golduck": {"name": "Golduck", "games": 20, "win_rate": 0.4},
+                "charizard": {"name": "Charizard", "games": 20, "win_rate": 0.4},
+                "excadrill": {"name": "Excadrill", "games": 20, "win_rate": 0.4},
+            },
+            "pairs": {},
+        })
+        star = {"card_id": "vgc-dragapult", "species": "Dragapult"}
+
+        def pick(owned, other):
+            state = _draft_state([star, other], owned)
+            state["session_id"] = "mode-fit-" + "-".join(owned)
+            return battle_action(state)["action"]["card_id"]
+
+        self.assertEqual(pick(["Farigiraf"], {"card_id": "vgc-mudsdale", "species": "Mudsdale"}), "vgc-mudsdale")
+        self.assertEqual(pick(["Tornadus"], {"card_id": "vgc-garchomp", "species": "Garchomp"}), "vgc-garchomp")
+        self.assertEqual(
+            pick(["Pelipper", "Archaludon"], {"card_id": "vgc-golduck", "species": "Golduck"}),
+            "vgc-golduck",
+        )
+        self.assertEqual(pick(["Torkoal"], {"card_id": "vgc-charizard", "species": "Charizard"}), "vgc-charizard")
+        self.assertEqual(pick(["Tyranitar"], {"card_id": "vgc-excadrill", "species": "Excadrill"}), "vgc-excadrill")
+        self.assertGreaterEqual(_mode_fit("venusaur", "sun"), 2500)
+        use_known_sets(None)
+
+    def test_a_lone_setter_does_not_set_trick_room_for_a_slower_team(self):
+        from battle_agent import _score_status
+
+        use_squads(None)
+        setter = mon("farigiraf", ["normal", "psychic"], spa=90, spe=60)
+        setter["moves"] = ["Trick Room", "Psychic"]
+        fast = mon("fluttermane", ["ghost", "fairy"], spa=165, spe=135)
+        fast["moves"] = ["Moonblast"]
+        slow = mon("torkoal", ["fire"], spa=130, spe=20)
+        slow["moves"] = ["Eruption"]
+        other = mon("ursaluna", ["ground", "normal"], atk=140, spe=50)
+        other["moves"] = ["Facade"]
+        room = {"move_id": "trickroom", "base_power": 0, "accuracy": 1, "priority": -7, "move_type": "psychic"}
+        helps_them = {
+            "turn": 1,
+            "your_roster": [setter, fast],
+            "active_pokemon": [setter, fast],
+            "opponent_team": [slow, other],
+            "opponent_active_pokemon": [slow, other],
+        }
+        self.assertLess(_score_status(room, setter, [slow, other], helps_them), 0)
+        our_slow = mon("kingambit", ["dark", "steel"], atk=135, spe=50)
+        our_slow["moves"] = ["Kowtow Cleave"]
+        their_fast = mon("chienpao", ["dark", "ice"], atk=120, spe=135)
+        their_fast["moves"] = ["Icicle Crash"]
+        helps_us = {
+            "turn": 1,
+            "your_roster": [setter, slow, our_slow],
+            "active_pokemon": [setter, slow],
+            "opponent_team": [their_fast, fast],
+            "opponent_active_pokemon": [their_fast, fast],
+        }
+        self.assertGreater(_score_status(room, setter, [their_fast, fast], helps_us), 400)
+
     def test_a_shell_is_drafted_when_its_fourth_piece_is_not_in_the_pool(self):
         use_squads(None)
         use_draft_prior({
@@ -2697,8 +2802,8 @@ class DraftTests(unittest.TestCase):
         self.assertGreater(_score_status(redirect, user, [foe], observation), 300)
         bare = dict(observation)
         bare.pop("your_roster")
-        bare["active_pokemon"] = [user, mon("incineroar", ["fire", "dark"])]
-        self.assertLess(_score_status(room, user, [foe], bare), 50)
+        bare["active_pokemon"] = [mon("incineroar", ["fire", "dark"]), mon("snorlax", ["normal"])]
+        self.assertLess(_score_status(room, bare["active_pokemon"][0], [foe], bare), 50)
 
 
 def _draft_state(cards: list[dict], owned: list[str]) -> dict:
