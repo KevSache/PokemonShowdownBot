@@ -7,6 +7,7 @@ read from ``.env`` in this folder, or from the environment if it is already set.
     python run_agent.py
     python run_agent.py --tournament
     python run_agent.py --check-tournament
+    python run_agent.py --groq
 """
 
 from __future__ import annotations
@@ -17,15 +18,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 AGENT_SPEC = "showdown_agent:create_agent"
+GROQ_SPEC = "groq_agent:create_agent"
 
 
 def launch_args(argv: list[str]) -> list[str]:
-    """Flags for ``python -m agent``. Defaults to a Testing match and this repo's agent."""
-    args = list(argv)
+    """Flags for ``python -m agent``. Defaults to a Testing match and this repo's agent.
+
+    ``--groq`` or ``--gemini`` selects the model agent. An explicit ``--agent`` still wins.
+    """
+    llm = "--groq" in argv or "--gemini" in argv
+    args = [arg for arg in argv if arg not in {"--groq", "--gemini"}]
+    spec = GROQ_SPEC if llm else AGENT_SPEC
     if not args:
         args = ["--match"]
     if "--agent" not in args:
-        args = ["--agent", AGENT_SPEC, *args]
+        args = ["--agent", spec, *args]
     return args
 
 

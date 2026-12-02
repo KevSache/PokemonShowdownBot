@@ -166,6 +166,82 @@ class LineupTests(unittest.TestCase):
         self.assertEqual(call["action"]["type"], "select_lineup")
         self.assertIn("garchomp", call["action"]["bring"])
 
+    def test_preview_brings_one_support_and_both_attacker_styles(self):
+        from battle_agent import _preview_style
+
+        def card(species, types, moves, **stats):
+            built = mon(species, types, **stats)
+            built["moves"] = moves
+            return built
+
+        support_a = card("whimsicott", ["grass", "fairy"], ["Tailwind", "Moonblast"], spa=77, hp=60, **{"def": 75, "spd": 75})
+        support_b = card("amoonguss", ["grass", "poison"], ["Spore", "Pollen Puff"], spa=85, hp=114, **{"def": 70, "spd": 80})
+        frail_a = card("fluttermane", ["ghost", "fairy"], ["Moonblast", "Shadow Ball"], spa=165, hp=55, **{"def": 55, "spd": 55})
+        frail_b = card("chienpao", ["dark", "ice"], ["Icicle Crash", "Sucker Punch"], atk=120, hp=80, **{"def": 80, "spd": 63})
+        tank_a = card("dondozo", ["water"], ["Wave Crash", "Liquidation"], atk=100, hp=150, **{"def": 115, "spd": 65})
+        tank_b = card("snorlax", ["normal"], ["Body Slam", "Earthquake"], atk=110, hp=160, **{"def": 65, "spd": 110})
+        roster = [support_a, support_b, frail_a, frail_b, tank_a, tank_b]
+        self.assertEqual(_preview_style(support_a), "support")
+        self.assertEqual(_preview_style(support_b), "support")
+        self.assertEqual(_preview_style(frail_a), "heavy")
+        self.assertEqual(_preview_style(tank_a), "steady")
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [mon("incineroar", ["fire", "dark"])]},
+            {"roster": [entry["species"] for entry in roster]},
+        )
+        brought = [next(entry for entry in roster if entry["species"] == name) for name in action["bring"]]
+        styles = [_preview_style(entry) for entry in brought]
+        self.assertEqual(styles.count("support"), 1)
+        self.assertGreaterEqual(styles.count("heavy"), 1)
+        self.assertGreaterEqual(styles.count("steady"), 1)
+        self.assertLessEqual(abs(styles.count("heavy") - styles.count("steady")), 1)
+
+    def test_archaludon_brings_a_special_attacker(self):
+        from battle_agent import _is_archaludon_answer
+
+        def card(species, types, moves, **stats):
+            built = mon(species, types, **stats)
+            built["moves"] = moves
+            return built
+
+        chi_yu = card("Chi-Yu", ["dark", "fire"], ["Overheat", "Heat Wave", "Dark Pulse"], spa=135, hp=55, spe=100, **{"def": 80, "spd": 120})
+        chi_yu["ability"] = "Beads of Ruin"
+        chi_yu["item"] = "Choice Specs"
+        garchomp = card("Garchomp", ["dragon", "ground"], ["Earthquake", "Dragon Claw"], atk=130, hp=108, **{"def": 95, "spd": 85})
+        support = card("Whimsicott", ["grass", "fairy"], ["Tailwind", "Encore"], spa=77, hp=60, **{"def": 75, "spd": 75})
+        tank_a = card("Dondozo", ["water"], ["Wave Crash"], atk=100, hp=150, **{"def": 115, "spd": 65})
+        tank_b = card("Snorlax", ["normal"], ["Body Slam"], atk=110, hp=160, **{"def": 65, "spd": 110})
+        other = card("Incineroar", ["fire", "dark"], ["Flare Blitz", "Knock Off"], atk=115, hp=95, **{"def": 90, "spd": 90})
+        self.assertTrue(_is_archaludon_answer(chi_yu))
+        self.assertFalse(_is_archaludon_answer(garchomp))
+        roster = [chi_yu, garchomp, support, tank_a, tank_b, other]
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [mon("Archaludon", ["steel", "dragon"])]},
+            {"roster": [entry["species"] for entry in roster]},
+        )
+        self.assertIn("Chi-Yu", action["bring"])
+        self.assertEqual(len(action["bring"]), 4)
+
+    def test_archaludon_without_an_answer_still_brings_four(self):
+        roster = [
+            mon("Garchomp", ["dragon", "ground"], atk=130),
+            mon("Incineroar", ["fire", "dark"], atk=115),
+            mon("Rillaboom", ["grass"], atk=125),
+            mon("Amoonguss", ["grass", "poison"], hp=114),
+            mon("Snorlax", ["normal"], hp=160),
+            mon("Dondozo", ["water"], hp=150),
+        ]
+        for entry, moves in zip(roster, [
+            ["Earthquake"], ["Flare Blitz"], ["Wood Hammer"], ["Pollen Puff"], ["Body Slam"], ["Wave Crash"],
+        ]):
+            entry["moves"] = moves
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [{"species": "Archaludon"}]},
+            {"roster": [entry["species"] for entry in roster]},
+        )
+        self.assertEqual(len(action["bring"]), 4)
+        self.assertEqual(len(action["leads"]), 2)
+
     def test_draft_with_no_cards_returns_nothing(self):
         self.assertIsNone(battle_action({"phase": "draft", "legal_actions": {"actions": [{"input": {}}]}}))
 
@@ -825,8 +901,8 @@ class DoublesTests(unittest.TestCase):
             "turn": 1,
             "active_pokemon": [actor, partner],
             "opponent_active_pokemon": [
-                mon("incineroar", ["fire", "dark"], spe=60),
-                mon("rillaboom", ["grass"], spe=85),
+                mon("fluttermane", ["ghost", "fairy"], spe=135),
+                mon("regieleki", ["electric"], spe=200),
             ],
         }
         template = {
@@ -873,18 +949,55 @@ class DoublesTests(unittest.TestCase):
         later = choose_doubles_turn(observation, template)
         self.assertNotEqual(later["slot_0"]["move_id"], "tailwind")
 
+    def test_tailwind_is_skipped_when_every_attacker_already_outspeeds(self):
+        actor = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
+        actor["ability"] = "Prankster"
+        actor["moves"] = ["Moonblast", "Tailwind"]
+        partner = mon("garchomp", ["dragon", "ground"], atk=130, spe=102)
+        partner["moves"] = ["Earthquake"]
+        slow_foes = [
+            mon("incineroar", ["fire", "dark"], atk=115, spe=60),
+            mon("rillaboom", ["grass"], atk=125, spe=85),
+        ]
+        for foe in slow_foes:
+            foe["moves"] = ["Fake Out"] if foe["species"] == "incineroar" else ["Wood Hammer"]
+        observation = {
+            "turn": 1,
+            "active_pokemon": [actor, partner],
+            "opponent_active_pokemon": slow_foes,
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "moonblast", "move_type": "fairy", "category": "special", "base_power": 95, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "earthquake", "move_type": "ground", "category": "physical", "base_power": 100, "targets": [0]},
+                ]},
+            ],
+        }
+        self.assertNotEqual(choose_doubles_turn(observation, template)["slot_0"]["move_id"], "tailwind")
+
+        # A slower attacker still on the bench does not outspeed, so Tailwind stays.
+        bench = mon("ursaluna", ["ground", "normal"], atk=230, spe=50)
+        bench["moves"] = ["Earthquake"]
+        observation["your_roster"] = [actor, partner, bench]
+        self.assertEqual(choose_doubles_turn(observation, template)["slot_0"]["move_id"], "tailwind")
+
     def test_only_one_prankster_sets_tailwind(self):
         whim = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
         whim["ability"] = "Prankster"
         torn = mon("tornadus", ["flying"], spa=125, spe=111)
         torn["ability"] = "Prankster"
-        wall = mon("blissey", ["normal"], hp=255, spd=135)
-        wall["current_hp"] = 500
-        wall["max_hp"] = 500
         observation = {
             "turn": 1,
             "active_pokemon": [whim, torn],
-            "opponent_active_pokemon": [wall, mon("snorlax", ["normal"], hp=160)],
+            "opponent_active_pokemon": [
+                mon("fluttermane", ["ghost", "fairy"], spe=135),
+                mon("regieleki", ["electric"], spe=200),
+            ],
         }
         template = {
             "type": "doubles_turn",
@@ -932,6 +1045,42 @@ class DoublesTests(unittest.TestCase):
         action = choose_doubles_turn(observation, template)
         self.assertEqual(action["slot_0"]["move_id"], "tailwind")
         self.assertEqual(action["slot_1"]["move_id"], "protect")
+
+    def test_turn_one_tailwind_attacks_when_the_hit_is_better_than_protect(self):
+        whim = mon("whimsicott", ["grass", "fairy"], spa=135, spe=116)
+        whim["ability"] = "Prankster"
+        garchomp = mon("garchomp", ["dragon", "ground"], atk=182, spe=102)
+        garchomp["moves"] = ["Earthquake", "Protect"]
+        garchomp["current_hp"] = 180
+        garchomp["max_hp"] = 180
+        frail = mon("regieleki", ["electric"], hp=50, spe=200, **{"def": 40, "atk": 50})
+        frail["moves"] = ["Thunderbolt"]
+        frail["current_hp"] = 60
+        frail["max_hp"] = 120
+        chip = mon("fluttermane", ["ghost", "fairy"], hp=60, spe=160, spa=80, spd=50)
+        chip["moves"] = ["Moonblast"]
+        chip["current_hp"] = 140
+        chip["max_hp"] = 140
+        observation = {
+            "turn": 1,
+            "active_pokemon": [whim, garchomp],
+            "opponent_active_pokemon": [chip, frail],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "moonblast", "move_type": "fairy", "category": "special", "base_power": 95, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "protect", "move_type": "normal", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "earthquake", "move_type": "ground", "category": "physical", "base_power": 100, "targets": [0]},
+                ]},
+            ],
+        }
+        action = choose_doubles_turn(observation, template)
+        self.assertEqual(action["slot_1"]["move_id"], "earthquake")
 
     def test_armor_tail_blocks_fake_out(self):
         actor = mon("incineroar", ["fire", "dark"], atk=115)
@@ -1474,6 +1623,68 @@ class DoublesTests(unittest.TestCase):
         self.assertEqual(lapsed["slot_0"]["move_id"], "tailwind")
         _OUR_TAILWIND.pop("dragonite-tailwind", None)
 
+    def test_a_fake_out_flinch_is_not_remembered_as_tailwind(self):
+        from battle_agent import _OUR_TAILWIND, _TAILWIND_EXPOSED, _tailwind_up
+
+        torn = mon("tornadus", ["flying"], spa=110, spe=111)
+        torn["ability"] = "Prankster"
+        torn["moves"] = ["Tailwind", "Bleakwind Storm"]
+        partner = mon("dragonite", ["dragon", "flying"], atk=134, spe=80)
+        partner["moves"] = ["Extreme Speed"]
+        incin = mon("incineroar", ["fire", "dark"], atk=115, spe=60)
+        incin["moves"] = ["Fake Out", "Flare Blitz"]
+        threat = mon("fluttermane", ["ghost", "fairy"], spa=135, spe=135)
+        threat["moves"] = ["Moonblast"]
+        observation = {
+            "turn": 1,
+            "_session_id": "flinch-tailwind",
+            "active_pokemon": [torn, partner],
+            "opponent_active_pokemon": [incin, threat],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "bleakwindstorm", "move_type": "flying", "category": "special", "base_power": 100, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "extremespeed", "move_type": "normal", "category": "physical", "base_power": 80, "priority": 2, "targets": [1]},
+                ]},
+            ],
+        }
+        try:
+            _OUR_TAILWIND.pop("flinch-tailwind", None)
+            _TAILWIND_EXPOSED.discard("flinch-tailwind")
+            first = choose_doubles_turn(observation, template)
+            self.assertEqual(first["slot_0"]["move_id"], "tailwind")
+            observation["turn"] = 2
+            self.assertFalse(_tailwind_up(observation))
+            again = choose_doubles_turn(observation, template)
+            self.assertEqual(again["slot_0"]["move_id"], "tailwind")
+
+            # The same click with no flinch, and no side list, is still remembered.
+            safe = dict(observation, turn=1, _session_id="kept-tailwind")
+            safe["opponent_active_pokemon"] = [mon("snorlax", ["normal"], atk=110, spe=30), threat]
+            safe["opponent_active_pokemon"][0]["moves"] = ["Body Slam"]
+            _OUR_TAILWIND.pop("kept-tailwind", None)
+            kept = choose_doubles_turn(safe, template)
+            self.assertEqual(kept["slot_0"]["move_id"], "tailwind")
+            safe["turn"] = 2
+            safe.pop("side_conditions", None)
+            self.assertTrue(_tailwind_up(safe))
+            self.assertNotEqual(choose_doubles_turn(safe, template)["slot_0"]["move_id"], "tailwind")
+
+            # An empty side list is a report that the flinchless click did not go up.
+            safe["side_conditions"] = []
+            _OUR_TAILWIND["kept-tailwind"] = (1, 4)
+            self.assertFalse(_tailwind_up(safe))
+        finally:
+            _OUR_TAILWIND.pop("flinch-tailwind", None)
+            _OUR_TAILWIND.pop("kept-tailwind", None)
+            _TAILWIND_EXPOSED.discard("flinch-tailwind")
+            _TAILWIND_EXPOSED.discard("kept-tailwind")
+
     def test_after_protect_switches_into_an_immunity(self):
         actor = mon("incineroar", ["fire", "dark"], atk=110, spe=120)
         actor["base_stats"]["def"] = 40
@@ -1955,6 +2166,7 @@ class DraftTests(unittest.TestCase):
         use_draft_prior(None)
         use_draft_pool_log(None)
         use_squads(None)
+        use_known_sets(None)
 
     def test_formula_rewards_win_rate_and_sample_size(self):
         self.assertAlmostEqual(usage_score(10, 0.6), 20.0)
@@ -2764,7 +2976,8 @@ class DraftTests(unittest.TestCase):
             {"roster": names},
         )
         self.assertIn("Tornadus", action["bring"])
-        self.assertEqual(set(action["leads"]), {"Tornadus", "Chien-Pao"})
+        self.assertIn("Tornadus", action["leads"])
+        self.assertNotIn("Dragonite", action["bring"])
 
     def test_sand_and_rain_tailwind_lead_the_tailwind_user(self):
         use_squads(None)
@@ -2815,11 +3028,13 @@ class DraftTests(unittest.TestCase):
                 card["moves"] = ["Eruption", "Protect"]
                 card["ability"] = "Drought"
             roster.append(card)
-        leads = choose_lineup(
+        action = choose_lineup(
             {"your_roster": roster, "opponent_roster": [{"species": "Incineroar"}]},
             {"roster": [card["species"] for card in roster]},
-        )["leads"]
-        self.assertEqual(set(leads), {"Hatterene", "Torkoal"})
+        )
+        self.assertEqual(set(action["leads"]), {"Hatterene", "Ursaluna"})
+        self.assertNotIn("Torkoal", action["bring"])
+        self.assertNotIn("Indeedee-F", action["bring"])
 
     def test_a_trick_room_four_brings_the_slow_attackers(self):
         use_squads(None)
@@ -2849,8 +3064,9 @@ class DraftTests(unittest.TestCase):
             {"your_roster": roster, "opponent_roster": foes},
             {"roster": [entry["species"] for entry in roster]},
         )
-        self.assertEqual(set(action["bring"]), {"Hatterene", "Indeedee-F", "Iron Hands", "Dondozo"})
-        self.assertEqual(set(action["leads"]), {"Hatterene", "Indeedee-F"})
+        self.assertEqual(set(action["bring"]), {"Hatterene", "Iron Hands", "Dondozo", "Iron Bundle"})
+        self.assertIn("Hatterene", action["leads"])
+        self.assertNotIn("Indeedee-F", action["bring"])
 
     def test_a_finished_trick_room_core_does_not_set_room_for_fast_attackers(self):
         from battle_agent import _score_status
@@ -2895,6 +3111,113 @@ class DraftTests(unittest.TestCase):
         }
         self.assertLess(_score_status(room, setter, sand[:2], fast), 0)
         self.assertGreater(_score_status(room, setter, sand[:2], slow), 400)
+
+    def test_an_opposing_archaludon_is_drafted_against_with_a_special_attacker(self):
+        use_squads([])
+        use_known_sets({
+            "chiyu": {
+                "species": "Chi-Yu", "ability": "Beads of Ruin", "item": "Choice Specs",
+                "moves": ["Overheat", "Heat Wave", "Dark Pulse"],
+                "types": ["dark", "fire"],
+                "base_stats": {"hp": 55, "atk": 80, "def": 80, "spa": 135, "spd": 120, "spe": 100},
+            },
+            "garchomp": {
+                "species": "Garchomp", "ability": "Rough Skin", "item": "Life Orb",
+                "moves": ["Earthquake", "Dragon Claw", "Rock Slide"],
+                "types": ["dragon", "ground"],
+                "base_stats": {"hp": 108, "atk": 130, "def": 95, "spa": 80, "spd": 85, "spe": 102},
+            },
+        })
+        use_draft_prior({
+            "pokemon": {
+                "chiyu": {"name": "Chi-Yu", "games": 5, "win_rate": 0.4},
+                "garchomp": {"name": "Garchomp", "games": 4000, "win_rate": 0.6},
+            },
+            "pairs": {},
+        })
+        state = _draft_state(
+            [
+                {"card_id": "vgc-garchomp", "species": "Garchomp"},
+                {"card_id": "vgc-chi-yu", "species": "Chi-Yu"},
+            ],
+            [],
+        )
+        state["observation"]["rosters"]["them"] = [{"species": "Archaludon"}]
+        call = battle_action(state)
+        self.assertEqual(call["action"]["card_id"], "vgc-chi-yu")
+
+    def test_the_mode_setter_comes_before_the_archaludon_answer(self):
+        use_squads(None)
+        use_known_sets({
+            "chiyu": {
+                "species": "Chi-Yu", "ability": "Beads of Ruin", "item": "Choice Specs",
+                "moves": ["Overheat"], "types": ["dark", "fire"],
+                "base_stats": {"hp": 55, "atk": 80, "def": 80, "spa": 135, "spd": 120, "spe": 100},
+            },
+            "pelipper": {
+                "species": "Pelipper", "ability": "Drizzle", "item": "Focus Sash",
+                "moves": ["Hurricane", "Weather Ball"], "types": ["water", "flying"],
+                "base_stats": {"hp": 60, "atk": 50, "def": 100, "spa": 95, "spd": 70, "spe": 65},
+            },
+            "basculegion": {
+                "species": "Basculegion", "ability": "Swift Swim", "item": "Choice Band",
+                "moves": ["Wave Crash", "Aqua Jet"], "types": ["water", "ghost"],
+                "base_stats": {"hp": 120, "atk": 112, "def": 65, "spa": 80, "spd": 75, "spe": 78},
+            },
+        })
+        use_draft_prior({"pokemon": {}, "pairs": {}})
+        opening = _draft_state(
+            [
+                {"card_id": "vgc-pelipper", "species": "Pelipper"},
+                {"card_id": "vgc-basculegion", "species": "Basculegion"},
+                {"card_id": "vgc-chi-yu", "species": "Chi-Yu"},
+            ],
+            [],
+        )
+        opening["observation"]["rosters"]["them"] = [{"species": "Archaludon"}]
+        first = battle_action(opening)
+        self.assertEqual(first["action"]["card_id"], "vgc-pelipper")
+        follow = _draft_state(
+            [
+                {"card_id": "vgc-basculegion", "species": "Basculegion"},
+                {"card_id": "vgc-chi-yu", "species": "Chi-Yu"},
+            ],
+            ["Pelipper"],
+        )
+        follow["observation"]["rosters"]["them"] = [{"species": "Archaludon"}]
+        second = battle_action(follow)
+        self.assertEqual(second["action"]["card_id"], "vgc-chi-yu")
+
+    def test_an_owned_archaludon_answer_does_not_replace_the_next_core_piece(self):
+        use_squads(None)
+        use_known_sets({
+            "chiyu": {
+                "species": "Chi-Yu", "ability": "Beads of Ruin", "item": "Choice Specs",
+                "moves": ["Overheat"], "types": ["dark", "fire"],
+                "base_stats": {"hp": 55, "atk": 80, "def": 80, "spa": 135, "spd": 120, "spe": 100},
+            },
+            "basculegion": {
+                "species": "Basculegion", "ability": "Swift Swim", "item": "Choice Band",
+                "moves": ["Wave Crash"], "types": ["water", "ghost"],
+                "base_stats": {"hp": 120, "atk": 112, "def": 65, "spa": 80, "spd": 75, "spe": 78},
+            },
+            "incineroar": {
+                "species": "Incineroar", "ability": "Intimidate", "item": "Safety Goggles",
+                "moves": ["Flare Blitz", "Knock Off"], "types": ["fire", "dark"],
+                "base_stats": {"hp": 95, "atk": 115, "def": 90, "spa": 80, "spd": 90, "spe": 60},
+            },
+        })
+        use_draft_prior({"pokemon": {}, "pairs": {}})
+        state = _draft_state(
+            [
+                {"card_id": "vgc-incineroar", "species": "Incineroar"},
+                {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            ],
+            ["Pelipper", "Chi-Yu"],
+        )
+        state["observation"]["rosters"]["them"] = [{"species": "Archaludon"}]
+        call = battle_action(state)
+        self.assertEqual(call["action"]["card_id"], "vgc-basculegion")
 
     def test_a_trick_room_team_sets_room_before_it_attacks(self):
         from battle_agent import _score_status

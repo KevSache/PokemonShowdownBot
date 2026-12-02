@@ -755,6 +755,9 @@ def _turn_number(observation: dict | None) -> int:
 # Session -> (turn our Tailwind was clicked, last turn it is still up). The
 # platform sometimes omits the side condition, and a second Tailwind does nothing.
 _OUR_TAILWIND: dict[str, tuple[int, int]] = {}
+# Session whose Tailwind click could have been flinched. It stays unconfirmed
+# until a later observation actually shows the side condition.
+_TAILWIND_EXPOSED: set[str] = set()
 # Session -> (turn our Trick Room was clicked, last turn it is still up).
 # Clicking it again removes the field, and the platform sometimes omits it.
 _OUR_TRICK_ROOM: dict[str, tuple[int, int]] = {}
@@ -769,27 +772,51 @@ def _lists_conditions_without(conditions: object, name: str) -> bool:
     return not side_has(conditions, name)
 
 
+def _side_reports_absent(conditions: object, name: str) -> bool:
+    """True when this report includes the side and the condition is not on it.
+
+    A missing value is not a report: the platform sometimes leaves the list
+    out. An empty list is a report that nothing is up.
+    """
+    if not isinstance(conditions, (list, dict)):
+        return False
+    return not side_has(conditions, name)
+
+
+def _forget_our_tailwind(session: str) -> None:
+    _OUR_TAILWIND.pop(session, None)
+    _TAILWIND_EXPOSED.discard(session)
+
+
 def _tailwind_up(observation: dict | None, *, opponent: bool = False) -> bool:
     """True when Tailwind is already active for this side.
 
     Our own click is remembered for the three turns after it, unless the
     observation lists our side conditions without Tailwind: then it failed,
-    for example because Fake Out flinched the user.
+    for example because Fake Out flinched the user. A click that Fake Out
+    could flinch is not remembered either, until an observation shows Tailwind.
     """
     if not observation:
         return False
     key = "opponent_side_conditions" if opponent else "side_conditions"
-    if side_has(observation.get(key), "tailwind"):
+    conditions = observation.get(key)
+    session = _session_key(observation)
+    if side_has(conditions, "tailwind"):
+        if not opponent and session:
+            _TAILWIND_EXPOSED.discard(session)
         return True
     if opponent:
         return False
-    remembered = _OUR_TAILWIND.get(_session_key(observation))
+    remembered = _OUR_TAILWIND.get(session)
     if not remembered:
         return False
     clicked, last = remembered
     if not clicked < _turn_number(observation) <= last:
         return False
-    return not _lists_conditions_without(observation.get(key), "tailwind")
+    if _side_reports_absent(conditions, "tailwind") or session in _TAILWIND_EXPOSED:
+        _forget_our_tailwind(session)
+        return False
+    return True
 
 
 # (session, "us"|"foe", slot) -> {turn: species that occupied the slot when the turn was chosen}.
@@ -957,19 +984,46 @@ def _screen_up(observation: dict | None, name: str) -> bool:
     return not _lists_conditions_without(observation.get("side_conditions"), name)
 
 
-def _note_our_tailwind(observation: dict, action: dict) -> None:
+def _fake_out_could_flinch(observation: dict, user: dict | None, foes: list) -> bool:
+    """True when an opposing Fake Out would act before Tailwind and flinch this user."""
+    if not user or is_fainted(user) or _flinch_blocked(user):
+        return False
+    if _priority_fails_against(3, user, observation):
+        return False
+    our_priority = _move_priority(
+        {"move_id": "tailwind", "move_type": "flying", "base_power": 0, "priority": 0},
+        user,
+        observation,
+    )
+    for foe in foes:
+        if not foe or is_fainted(foe) or _immobilized(foe):
+            continue
+        if not _mon_has_move(foe, "fakeout") or not _fake_out_ready(observation, foe, side="foe"):
+            continue
+        if 3 > our_priority:
+            return True
+    return False
+
+
+def _note_our_tailwind(observation: dict, actives: list, foes: list, action: dict) -> None:
     session = _session_key(observation)
     if not session:
         return
-    used = any(
-        (action.get(key) or {}).get("type") == "move"
-        and fold_species((action.get(key) or {}).get("move_id")) == "tailwind"
-        for key in ("slot_0", "slot_1")
-    )
-    if used:
-        # Tailwind lasts the turn it is set and the three after it.
-        turn = _turn_number(observation)
-        _OUR_TAILWIND[session] = (turn, turn + 3)
+    clicks = []
+    for slot, key in enumerate(("slot_0", "slot_1")):
+        choice = action.get(key) or {}
+        if choice.get("type") == "move" and fold_species(choice.get("move_id")) == "tailwind":
+            user = actives[slot] if slot < len(actives) else None
+            clicks.append(_fake_out_could_flinch(observation, user, foes))
+    if not clicks:
+        return
+    # Tailwind lasts the turn it is set and the three after it.
+    turn = _turn_number(observation)
+    _OUR_TAILWIND[session] = (turn, turn + 3)
+    if all(clicks):
+        _TAILWIND_EXPOSED.add(session)
+    else:
+        _TAILWIND_EXPOSED.discard(session)
 
 
 def _note_our_trick_room(observation: dict, action: dict) -> None:
@@ -1157,11 +1211,15 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     """Pick 4 Pokemon to bring and 2 of them to lead.
 
     The four are scored on how their types hit the opposing roster and how
-    well they take a hit back. The two leads are the pair with the best of
-    those matchups, with a smaller push toward higher Speed. A pair that has
-    shared a squad in at least 80 recorded games is led ahead of a merely
-    better type matchup. A bulky attacker that the rest of the six cannot
-    one-shot adds its one or two answers to the four.
+    well they take a hit back. At most one setup or support Pokémon is
+    brought, and the attackers are split between frail heavy hitters and
+    tanky steady damage when the draft has both. When the opponent has
+    Archaludon and we drafted a special attacker that chunks it, that
+    attacker is one of the four. The two leads are the pair
+    with the best of those matchups, with a smaller push toward higher Speed.
+    A pair that has shared a squad in at least 80 recorded games is led ahead
+    of a merely better type matchup. A bulky attacker that the rest of the
+    six cannot one-shot adds its one or two answers to the four.
     """
     template = template or {}
     observation = observation or {}
@@ -1191,8 +1249,11 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
     answers = _preview_answers(mons, foes)
     group_size = min(4, len(mons))
     lead_size = min(2, group_size)
-    for indexes in combinations(range(len(mons)), group_size):
-        group = tuple(mons[index] for index in indexes)
+    allowed = _preview_groups(mons, group_size)
+    allowed = _keep_archaludon_answer(allowed, mons, foes, group_size)
+    index_of = {id(mon): index for index, mon in enumerate(mons)}
+    for group in allowed:
+        indexes = tuple(index_of[id(mon)] for mon in group)
         for lead_indexes in combinations(indexes, lead_size):
             leads = tuple(mons[index] for index in lead_indexes)
             score = _lineup_score(group, leads, foes, answers)
@@ -1209,6 +1270,22 @@ def choose_lineup(observation: dict, template: dict | None = None) -> dict:
 
 # A neutral hit of about this much is a real attacker, not a support Pokémon.
 PREVIEW_OFFENSE = 0.34
+# Field setup and team support. Protect is not here: almost every set carries it.
+# A stat-boosting attacker is not support either. Thunder Wave on an attacker is not.
+PREVIEW_SUPPORT = {
+    "tailwind", "trickroom",
+    "followme", "ragepowder",
+    "helpinghand", "coaching",
+    "spore", "sleeppowder",
+    "reflect", "lightscreen", "auroraveil",
+    "wideguard", "quickguard",
+    "partingshot",
+}
+PREVIEW_WEATHER = {"drizzle", "drought", "sandstream", "snowwarning"}
+# The smaller of a physical and a special 85-power hit from Attack/Special Attack
+# 130. At or above this, the Pokémon is a frail heavy attacker. Below it, the
+# Pokémon is tanky steady damage.
+PREVIEW_FRAIL = 0.40
 # Our best move removes this much of the threat before it counts as an answer.
 PREVIEW_CHECK = 0.65
 # Two Pokémon this close to a KO means the foe is not a one-answer threat.
@@ -1279,6 +1356,117 @@ def _threat_bring_bonus(group: tuple[dict, ...], answers: list[str]) -> float:
     if not brought:
         return 0.0
     return THREAT_ANSWER + (THREAT_BACKUP if len(brought) >= 2 else 0.0)
+
+
+def _preview_move_ids(mon: dict) -> set[str]:
+    found = {fold_species(move.get("id") or move.get("name")) for move in _moves_including_status(mon)}
+    for move in mon.get("moves") or []:
+        if isinstance(move, str) and fold_species(move):
+            found.add(fold_species(move))
+    return {move for move in found if move}
+
+
+def _is_setup_support(mon: dict) -> bool:
+    """True when this Pokémon's job is to set a field or enable a teammate."""
+    if ability_of(mon) in PREVIEW_WEATHER:
+        return True
+    moves = _preview_move_ids(mon)
+    if moves & PREVIEW_SUPPORT:
+        return True
+    return "fakeout" in moves and ability_of(mon) == "intimidate"
+
+
+def _preview_bulk(mon: dict) -> float:
+    """How much of this Pokémon a plain hit removes. The bulkier side is kept.
+
+    A specially bulky Pokémon with a weak Defense is still the tanky one.
+    A frail attacker is hurt on both sides, so the smaller number stays high.
+    """
+    striker = {
+        "species": "striker",
+        "types": ["normal"],
+        "base_stats": {"hp": 85, "atk": 130, "def": 90, "spa": 130, "spd": 90, "spe": 90},
+    }
+    plain = dict(mon)
+    # Typing is not bulk. A Ghost immunity would otherwise make a frail Pokémon look tanky.
+    plain["types"] = ["normal"]
+    physical = _hit_fraction(striker, plain, "normal", "physical", 85, 1.0, None, None, move_id="bodyslam")
+    special = _hit_fraction(striker, plain, "normal", "special", 85, 1.0, None, None, move_id="triattack")
+    return min(physical, special)
+
+
+def _preview_style(mon: dict) -> str:
+    """``support``, ``heavy`` (frail attacker), or ``steady`` (tanky damage)."""
+    if _is_setup_support(mon):
+        return "support"
+    if _preview_bulk(mon) >= PREVIEW_FRAIL:
+        return "heavy"
+    return "steady"
+
+
+def _preview_groups(mons: list[dict], group_size: int) -> list[tuple[dict, ...]]:
+    """Fours with at most one support Pokémon and both attacker styles.
+
+    A draft that is all one attacker style keeps that style. When a 2–2 or
+    2–1 split is impossible, a four that still has one of each is kept. When
+    every four has two supports, the cap is dropped so a lineup still exists.
+    """
+    groups = [tuple(mons[index] for index in indexes) for indexes in combinations(range(len(mons)), group_size)]
+    styles = {id(mon): _preview_style(mon) for mon in mons}
+    has_heavy = any(style == "heavy" for style in styles.values())
+    has_steady = any(style == "steady" for style in styles.values())
+
+    def counts(group: tuple[dict, ...]) -> tuple[int, int, int]:
+        values = [styles[id(mon)] for mon in group]
+        return values.count("support"), values.count("heavy"), values.count("steady")
+
+    capped = [group for group in groups if counts(group)[0] <= 1]
+    pool = capped or groups
+
+    def mixed(group: tuple[dict, ...], *, even: bool) -> bool:
+        _support, heavy, steady = counts(group)
+        if not (has_heavy and has_steady):
+            return True
+        if heavy == 0 or steady == 0:
+            return False
+        if even and abs(heavy - steady) > 1:
+            return False
+        return True
+
+    even = [group for group in pool if mixed(group, even=True)]
+    if even:
+        return even
+    both = [group for group in pool if mixed(group, even=False)]
+    return both or pool
+
+
+def _keep_archaludon_answer(
+    groups: list[tuple[dict, ...]],
+    mons: list[dict],
+    foes: list[dict],
+    group_size: int,
+) -> list[tuple[dict, ...]]:
+    """Keep fours that bring a special attacker into an opposing Archaludon.
+
+    The support cap stays. The even attacker split is dropped only when that
+    is the only way to bring the answer. With no such attacker drafted, the
+    fours are unchanged.
+    """
+    if not any(fold_species(foe.get("species") or foe.get("name")) == "archaludon" for foe in foes):
+        return groups
+    if not any(_is_archaludon_answer(mon) for mon in mons):
+        return groups
+
+    def covers(group: tuple[dict, ...]) -> bool:
+        return any(_is_archaludon_answer(mon) for mon in group)
+
+    covered = [group for group in groups if covers(group)]
+    if covered:
+        return covered
+    everything = [tuple(mons[index] for index in indexes) for indexes in combinations(range(len(mons)), group_size)]
+    covered = [group for group in everything if covers(group)]
+    one_support = [group for group in covered if sum(_is_setup_support(mon) for mon in group) <= 1]
+    return one_support or covered or groups
 
 
 def _lineup_score(
@@ -1595,6 +1783,14 @@ def choose_draft(state: dict) -> dict | None:
     owned = _our_drafted_species(state)
     foes = _their_drafted_species(state)
     target = _squad_target(options, owned)
+    # Stamina makes physical Ground and Fighting worse, so a special attacker
+    # that chunks Archaludon is taken once the opponent has it. The mode setter
+    # still comes first, and a second answer is not forced.
+    answer = _archaludon_answer_card(options, owned, foes)
+    if answer is not None and not _mode_setter_pending(target, owned):
+        picked = str(answer.get("species") or answer.get("name") or answer["card_id"])
+        _LAST_DRAFT_PLAN = f"Opponent drafted Archaludon. Taking {picked}, a special attacker that hits it."
+        return {"type": "draft_pick", "card_id": answer["card_id"]}
     if target is not None:
         _LAST_DRAFT_PLAN = _draft_notice(state, owned, foes, target["squad"], target["species"])
         return {"type": "draft_pick", "card_id": target["card"]["card_id"]}
@@ -1628,6 +1824,82 @@ def choose_draft(state: dict) -> dict | None:
     picked = str(best.get("species") or best.get("name") or best["card_id"])
     _LAST_DRAFT_PLAN = _draft_notice(state, owned, foes, None, picked)
     return {"type": "draft_pick", "card_id": best["card_id"]}
+
+
+# A special hit that removes this much of Archaludon's HP. Its Special Defense
+# is low and Stamina raises Defense, so this is the bar for an easy answer.
+ARCH_ANSWER = 0.70
+
+
+def _archaludon_defender() -> dict:
+    return {
+        "species": "Archaludon",
+        "types": ["steel", "dragon"],
+        "ability": "Stamina",
+        "base_stats": {"hp": 90, "atk": 105, "def": 130, "spa": 125, "spd": 65, "spe": 85},
+    }
+
+
+def _is_archaludon_answer(mon: dict | None) -> bool:
+    """True when a special move chunks Archaludon without feeding Stamina."""
+    if not mon or fold_species(mon.get("species") or mon.get("name")) == "archaludon":
+        return False
+    defender = _archaludon_defender()
+    for move in moves_for(mon):
+        if str(move.get("category") or "") != "special":
+            continue
+        removed = _hit_fraction(
+            mon,
+            defender,
+            str(move.get("type") or ""),
+            "special",
+            float(move.get("base_power") or 0),
+            1,
+            None,
+            None,
+            move_id=str(move.get("id") or move.get("name") or ""),
+        )
+        if removed >= ARCH_ANSWER:
+            return True
+    return False
+
+
+def _archaludon_answer_card(options: list[dict], owned: list[str], foes: list[str]) -> dict | None:
+    if not any(fold_species(name) == "archaludon" for name in foes):
+        return None
+    if any(_is_archaludon_answer(_board_mon(name)) for name in owned):
+        return None
+    answers = [
+        card for card in options
+        if _is_archaludon_answer(_board_mon(str(card.get("species") or card.get("name") or "")))
+    ]
+    if not answers:
+        return None
+    best = None
+    best_score = None
+    best_id = None
+    for card in answers:
+        species = str(card.get("species") or card.get("name") or "")
+        score = _draft_score(species, owned, foes)
+        card_id = str(card.get("card_id") or "")
+        if best is None or score > best_score or (score == best_score and card_id < best_id):
+            best = card
+            best_score = score
+            best_id = card_id
+    return best
+
+
+def _mode_setter_pending(target: dict | None, owned: list[str]) -> bool:
+    """The squad pick is the setter this shell still cannot start without."""
+    if not target:
+        return False
+    core = target["squad"].get("core") or []
+    if not core:
+        return False
+    setter = fold_species(core[0])
+    if setter in {fold_species(name) for name in owned}:
+        return False
+    return fold_species(target["species"]) == setter
 
 
 def _squads() -> list[dict]:
@@ -2314,9 +2586,13 @@ def _squad_lineup_bonus(group: tuple[dict, ...], leads: tuple[dict, ...]) -> flo
         if not setter:
             core = held.get("core") or held.get("pokemon") or []
             setter = fold_species(core[0]) if core else ""
-        if setter and setter in {fold_species(mon.get("species")) for mon in leads}:
-            return 140.0
-        return 0.0
+        names = {fold_species(mon.get("species")) for mon in group}
+        bonus = 140.0 if setter and setter in {fold_species(mon.get("species")) for mon in leads} else 0.0
+        # The redirector is the second support, so it stays home. The slow
+        # attackers are still who this Trick Room setter brings.
+        if setter and setter in names and _framework_mode(held.get("framework") or "") == "trickroom":
+            bonus += _trick_room_flex(group, setter)
+        return bonus
     # Rank 21 is the last step of the 20-point ladder. Later flex rows stay
     # above an unlisted four, and the setter bonus still separates them.
     bonus = max(80.0, 500.0 - 20.0 * squad["rank"])
@@ -2908,7 +3184,7 @@ def commit_action(state: dict, action: dict | None) -> None:
 
 def _commit_turn(observation: dict, actives: list[dict | None], foes: list[dict], action: dict) -> None:
     _remember_turn(observation, actives, action)
-    _note_our_tailwind(observation, action)
+    _note_our_tailwind(observation, actives, foes, action)
     _note_our_trick_room(observation, action)
     _note_our_screens(observation, actives, action)
     _note_occupants(observation, actives, foes)
@@ -3798,8 +4074,8 @@ FAKE_OUT_AIM = 900.0
 # Flinching the setter of a setup we are denying. Larger than the aim gap between
 # a foe that threatens a full bar and a setter that threatens nothing.
 SETUP_FLINCH = 1000.0
-# Taunt or sleep on that setter. Kept under a turn-1 Prankster Tailwind, so the
-# partner still sets Tailwind while this slot stops Trick Room.
+# Taunt or sleep on that setter. A damaging hit into the same setter is smaller,
+# so this slot can stop Trick Room while the partner still sets Tailwind.
 SETUP_STATUS = 240.0
 # Any other damaging hit into that setter, so it wins a close target choice.
 SETUP_HIT = 160.0
@@ -4806,12 +5082,39 @@ def _live_side(observation: dict) -> list[dict]:
     return [mon for mon in raw if isinstance(mon, dict) and not is_fainted(mon)]
 
 
-def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict) -> float:
-    """Prankster Tailwind on turn 1 moves first and doubles the team for four turns.
+def _tailwind_allies(actor: dict | None, observation: dict) -> list[dict]:
+    """Active Pokémon plus brought teammates who are not already on the field."""
+    allies = _live_side(observation) or ([actor] if actor and not is_fainted(actor) else [])
+    seen = {fold_species(mon.get("species") or mon.get("name")) for mon in allies}
+    for mon in _our_bench(observation).values():
+        if not mon or is_fainted(mon):
+            continue
+        key = fold_species(mon.get("species") or mon.get("name"))
+        if not key or key in seen:
+            continue
+        allies.append(mon)
+        seen.add(key)
+    return allies
 
-    The user is often the fast Pokémon. The score follows the partner too: each
-    foe that an ally would start to outspeed is worth another 22. Trick Room
-    reverses the benefit. Tailwind that is already up scores below every attack.
+
+def _speed_flips(allies: list[dict], foes: list[dict], foe_tailwind: bool) -> int:
+    flips = 0
+    for ally in allies:
+        before = speed(ally, False)
+        after = speed(ally, True)
+        for foe in foes:
+            foe_speed = speed(foe, foe_tailwind)
+            if before < foe_speed < after:
+                flips += 1
+    return flips
+
+
+def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict) -> float:
+    """Value of doubling Speed, from who would start to outspeed whom.
+
+    Turn 1 is not a separate prize. A priority user adds one extra flip because
+    the field goes up first, on any turn. Damage this Pokémon still takes is
+    subtracted, so a heavy incoming hit can make an attack the better click.
     """
     if _tailwind_up(observation):
         # Setting it again does not refresh the field. Lose to any real move.
@@ -4821,27 +5124,18 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
         return -TAILWIND_UNDER_ROOM
     foe_tailwind = _tailwind_up(observation, opponent=True)
     live_foes = [foe for foe in foes if not is_fainted(foe)]
-    allies = _live_side(observation) or ([actor] if actor and not is_fainted(actor) else [])
-    flips = 0
-    for ally in allies:
-        before = speed(ally, False)
-        after = speed(ally, True)
-        for foe in live_foes:
-            foe_speed = speed(foe, foe_tailwind)
-            if before < foe_speed < after:
-                flips += 1
-    score = 36.0 + 22.0 * min(flips, 4)
+    flips = _speed_flips(_tailwind_allies(actor, observation), live_foes, foe_tailwind)
     priority = _move_priority(info, actor, observation)
     faint = _faint_chance_before_move(actor, priority, live_foes, observation) if actor else 1.0
     # Tailwind that does not go up before this Pokémon faints does nothing.
     if faint >= 1:
         return -5.0
-    score += 150.0 * (1.0 - faint)
-    prankster = ability_of(actor) == "prankster" or priority > 0
-    if prankster and int(observation.get("turn") or 1) <= 1:
-        score += 240
-    elif prankster:
-        score += 90
+    score = (40.0 + 70.0 * min(flips, 4)) * (1.0 - faint)
+    if ability_of(actor) == "prankster" or priority > 0:
+        score += 48.0 * (1.0 - faint)
+    if actor:
+        taken = min(_pressure(actor, live_foes, observation), 1.0)
+        score -= 70.0 * taken * (1.0 - faint)
     return score
 
 
@@ -5438,10 +5732,39 @@ def _weather_benefits_us(observation: dict | None, plan: dict) -> bool:
     return any(flag is None for flag in flags)
 
 
+def _major_attackers(observation: dict, plan: dict | None) -> list[dict]:
+    """Our damage dealers. A Tailwind setter is left out when other attackers are there."""
+    if plan:
+        dealers = _brought_dealers(observation, plan)
+        if dealers:
+            return dealers
+    return _main_dealers(list(_our_bench(observation).values()), set())
+
+
+def _attackers_already_faster(observation: dict | None, plan: dict | None) -> bool:
+    """True when every major attacker of ours already moves before every one of theirs.
+
+    Tailwind does not change that order. Choice Scarf, paralysis, and the
+    opponent's Tailwind are included. A speed tie is not already ahead, because
+    the double would still move our side first.
+    """
+    if not observation:
+        return False
+    ours = _major_attackers(observation, plan)
+    theirs = _main_dealers(_opponent_party(observation), set())
+    if not ours or not theirs:
+        return False
+    their_tail = _tailwind_up(observation, opponent=True)
+    our_floor = min(speed(mon, False) for mon in ours)
+    return all(speed(foe, their_tail) < our_floor for foe in theirs)
+
+
 def _tailwind_benefits_us(observation: dict | None, plan: dict) -> bool:
     """True when doubling Speed lets a brought attacker move ahead of one of theirs."""
     if not observation:
         return True
+    if _attackers_already_faster(observation, plan):
+        return False
     ours = _brought_dealers(observation, plan)
     theirs = _main_dealers(_opponent_party(observation), set())
     if not ours or not theirs:
@@ -5476,15 +5799,17 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
             and _trick_room_setter_alive(observation)
         ):
             return -400.0
+        if not our_tailwind and _attackers_already_faster(observation, plan):
+            # Every attacker already moves first. The double spends the turn.
+            return -400.0
         score = _tailwind_score(actor, foes, observation, info)
         if plan and plan["speed"] == "tailwind" and not our_tailwind and not trick_room:
             # The core can be brought beside two Pokémon the double does not
-            # help. Setting it is then a lost turn. A board with no brought
-            # four still uses the speed-flip score below.
+            # help. Setting it is then a lost turn. The flip score already
+            # counts a slow attacker still on the bench.
             brought = observation.get("your_roster") or observation.get("team")
             if isinstance(brought, list) and len(brought) >= 2 and not _tailwind_benefits_us(observation, plan):
                 return -400.0
-            score += 160.0
         return score
     if move_id == "trickroom":
         if trick_room:
@@ -5556,6 +5881,66 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
     return 7
 
 
+def _damage_points(actor: dict | None, foes: list[dict], observation: dict) -> float:
+    """Best damage this Pokémon can deal right now, in attack-score points."""
+    if not actor or is_fainted(actor):
+        return 0.0
+    screens = observation.get("opponent_side_conditions")
+    best = 0.0
+    for move in moves_for(actor):
+        move_id = fold_species(move.get("id") or move.get("name"))
+        power = float(move.get("base_power") or 0)
+        if power <= 0 and move_id not in PERCENT_HP_MOVES:
+            continue
+        category = str(move.get("category") or "")
+        move_type = str(move.get("type") or "")
+        accuracy = _field_accuracy(move_id, float(move.get("accuracy") or 1), observation)
+        targets = [0] if _move_hits_both_foes(move) else [1, 2]
+        for target in targets:
+            recipients = [foe for foe in _recipients(target, foes) if foe and not is_fainted(foe)]
+            if not recipients:
+                continue
+            total = 0.0
+            for foe in recipients:
+                fraction = _hit_fraction(
+                    actor, foe, move_type, category, power, 1.0, observation, screens, move_id=move_id,
+                )
+                fraction *= _spread_scale(move_id, target, recipients, observation)
+                if fraction <= 0:
+                    continue
+                piece = 100.0 * min(fraction, 1.0)
+                if fraction >= 1:
+                    piece += 35.0
+                total += piece * accuracy
+            best = max(best, total)
+    return best
+
+
+def _protect_stops_points(user: dict, foes: list[dict], observation: dict) -> float:
+    """Points for the damage Protect actually keeps off this Pokémon."""
+    total = 0.0
+    knocked_out = False
+    for foe in foes:
+        if not foe or is_fainted(foe):
+            continue
+        if _we_move_first(user, foe, observation) and _our_hit_kos(user, foe, observation):
+            continue
+        raw = _incoming_fraction(foe, user, observation)
+        through = _incoming_fraction(foe, user, observation, blocked_by_protect=True)
+        prevented = max(0.0, raw - through)
+        if prevented <= 0:
+            continue
+        total += prevented
+        if prevented >= 1:
+            knocked_out = True
+    if total <= 0:
+        return 0.0
+    points = 100.0 * min(total, 1.5)
+    if knocked_out:
+        points += 35.0
+    return points
+
+
 def _tailwind_protect_bonus(
     first: dict,
     second: dict,
@@ -5564,10 +5949,12 @@ def _tailwind_protect_bonus(
     foes: list[dict],
     observation: dict,
 ) -> float:
-    """Protect beside Tailwind when this Pokémon is hit hard and would be faster after.
+    """Protect beside Tailwind only when the hit it stops is worth the attack it gives up.
 
-    The Tailwind user is spending the turn on speed. The partner that would
-    take the hit spends it on Protect, then moves first once the field is up.
+    The bonus is the incoming damage Protect keeps off this Pokémon, minus the
+    damage that Pokémon would deal by attacking instead. A speed flip after
+    Tailwind adds a small amount on top. It can be negative, so a knockout
+    wins the slot.
     """
     if _folded_move(first) == "tailwind" and _folded_move(second) in PROTECT:
         user, choice = actor_b, second
@@ -5580,26 +5967,17 @@ def _tailwind_protect_bonus(
     live = [foe for foe in foes if foe and not is_fainted(foe)]
     if not live:
         return 0.0
-    blocked = False
-    for foe in live:
-        raw = _incoming_fraction(foe, user, observation)
-        stopped = _incoming_fraction(foe, user, observation, blocked_by_protect=True)
-        if raw > 0 and stopped <= 0:
-            continue
-        if raw > 0 or defense_against(user, foe) < 0.7:
-            blocked = True
-    if not blocked:
+    incoming = _protect_stops_points(user, live, observation)
+    outgoing = _damage_points(user, live, observation)
+    if incoming <= 0 and outgoing <= 0:
         return 0.0
-    pressure = _pressure(user, live, observation)
-    if pressure < 0.5:
-        return 0.0
-    bonus = 180.0
+    bonus = incoming - outgoing
     foe_tail = side_has(observation.get("opponent_side_conditions"), "tailwind")
     before = speed(user, False)
     after = speed(user, True)
     flips = sum(1 for foe in live if before <= speed(foe, foe_tail) < after)
-    if flips:
-        bonus += 90.0 * min(flips, 2)
+    if flips and incoming > 0:
+        bonus += 20.0 * min(flips, 2)
     return bonus
 
 
