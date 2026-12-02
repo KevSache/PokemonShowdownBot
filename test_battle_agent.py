@@ -2821,6 +2821,81 @@ class DraftTests(unittest.TestCase):
         )["leads"]
         self.assertEqual(set(leads), {"Hatterene", "Torkoal"})
 
+    def test_a_trick_room_four_brings_the_slow_attackers(self):
+        use_squads(None)
+
+        def card(species, types, spe, moves):
+            built = mon(species, types, spe=spe)
+            built["moves"] = moves
+            return built
+
+        roster = [
+            card("Hatterene", ["psychic", "fairy"], 29, ["Trick Room", "Dazzling Gleam"]),
+            card("Indeedee-F", ["psychic", "normal"], 85, ["Follow Me", "Helping Hand", "Dazzling Gleam"]),
+            card("Iron Hands", ["fighting", "electric"], 50, ["Close Combat", "Wild Charge"]),
+            card("Dondozo", ["water"], 35, ["Wave Crash", "Earthquake"]),
+            card("Chien-Pao", ["dark", "ice"], 135, ["Icicle Crash", "Sucker Punch"]),
+            card("Iron Bundle", ["ice", "water"], 136, ["Freeze-Dry", "Hydro Pump"]),
+        ]
+        foes = [
+            card("Tyranitar", ["rock", "dark"], 61, ["Rock Slide", "Knock Off"]),
+            card("Garchomp", ["dragon", "ground"], 102, ["Earthquake", "Rock Slide"]),
+            card("Tornadus", ["flying"], 111, ["Bleakwind Storm", "Tailwind"]),
+            card("Incineroar", ["fire", "dark"], 60, ["Flare Blitz", "Knock Off"]),
+            card("Rillaboom", ["grass"], 85, ["Wood Hammer", "Grassy Glide"]),
+            card("Amoonguss", ["grass", "poison"], 30, ["Pollen Puff", "Sludge Bomb"]),
+        ]
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": foes},
+            {"roster": [entry["species"] for entry in roster]},
+        )
+        self.assertEqual(set(action["bring"]), {"Hatterene", "Indeedee-F", "Iron Hands", "Dondozo"})
+        self.assertEqual(set(action["leads"]), {"Hatterene", "Indeedee-F"})
+
+    def test_a_finished_trick_room_core_does_not_set_room_for_fast_attackers(self):
+        from battle_agent import _score_status
+
+        use_squads(None)
+        setter = mon("hatterene", ["psychic", "fairy"], spa=136, spe=29)
+        setter["moves"] = ["Trick Room", "Dazzling Gleam"]
+        indeedee = mon("indeedeef", ["psychic", "normal"], spa=105, spe=85)
+        indeedee["moves"] = ["Follow Me", "Helping Hand", "Dazzling Gleam"]
+        pao = mon("chienpao", ["dark", "ice"], atk=120, spe=135)
+        pao["moves"] = ["Icicle Crash", "Sucker Punch"]
+        bundle = mon("ironbundle", ["ice", "water"], spa=124, spe=136)
+        bundle["moves"] = ["Freeze-Dry", "Hydro Pump"]
+        hands = mon("ironhands", ["fighting", "electric"], atk=140, spe=50)
+        hands["moves"] = ["Close Combat", "Wild Charge"]
+        dozo = mon("dondozo", ["water"], atk=100, spe=35)
+        dozo["base_stats"]["def"] = 115
+        dozo["base_stats"]["hp"] = 150
+        dozo["moves"] = ["Wave Crash", "Earthquake"]
+        sand = [
+            mon("tyranitar", ["rock", "dark"], atk=134, spe=61),
+            mon("garchomp", ["dragon", "ground"], atk=130, spe=102),
+            mon("incineroar", ["fire", "dark"], atk=115, spe=60),
+            mon("rillaboom", ["grass"], atk=125, spe=85),
+        ]
+        for foe, moves in zip(sand, (["Rock Slide"], ["Earthquake"], ["Flare Blitz"], ["Wood Hammer"])):
+            foe["moves"] = moves
+        room = {"move_id": "trickroom", "base_power": 0, "accuracy": 1, "priority": -7, "move_type": "psychic"}
+        fast = {
+            "turn": 1,
+            "your_roster": [setter, indeedee, pao, bundle],
+            "active_pokemon": [setter, indeedee],
+            "opponent_team": sand,
+            "opponent_active_pokemon": sand[:2],
+        }
+        slow = {
+            "turn": 1,
+            "your_roster": [setter, indeedee, hands, dozo],
+            "active_pokemon": [setter, indeedee],
+            "opponent_team": sand,
+            "opponent_active_pokemon": sand[:2],
+        }
+        self.assertLess(_score_status(room, setter, sand[:2], fast), 0)
+        self.assertGreater(_score_status(room, setter, sand[:2], slow), 400)
+
     def test_a_trick_room_team_sets_room_before_it_attacks(self):
         from battle_agent import _score_status
 
@@ -3442,7 +3517,7 @@ class OpponentSetupTests(unittest.TestCase):
         whim["ability"] = "Prankster"
         foe = mon("torkoal", ["fire"], spe=20)
         info = {"move_id": "tailwind", "move_type": "flying", "base_power": 0, "priority": 1}
-        self.assertLess(_score_status(info, whim, [foe], {"turn": 2, "fields": ["Trick Room"]}), 0)
+        self.assertEqual(_score_status(info, whim, [foe], {"turn": 2, "fields": ["Trick Room"]}), -1000)
         action = choose_doubles_turn({
             "turn": 2,
             "fields": ["Trick Room"],
@@ -3460,6 +3535,138 @@ class OpponentSetupTests(unittest.TestCase):
             ],
         }, commit=False)
         self.assertEqual(action["slot_0"]["move_id"], "moonblast")
+
+    def test_tailwind_waits_until_the_last_turn_when_the_setter_is_dead(self):
+        from battle_agent import _OUR_TRICK_ROOM, _note_our_trick_room, _score_status
+
+        whim = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
+        whim["ability"] = "Prankster"
+        foe = mon("torkoal", ["fire"], spe=20)
+        info = {"move_id": "tailwind", "move_type": "flying", "base_power": 0, "priority": 1}
+        setter = {"species": "Farigiraf", "moves": ["Trick Room"], "fainted": True}
+        alive = {"species": "Farigiraf", "moves": ["Trick Room"]}
+        _note_our_trick_room(
+            {"_session_id": "room-last", "turn": 1},
+            {"slot_0": {"type": "move", "move_id": "trickroom"}},
+        )
+        try:
+            last = {
+                "_session_id": "room-last",
+                "turn": 5,
+                "fields": ["Trick Room"],
+                "your_roster": [setter],
+                "active_pokemon": [whim],
+            }
+            self.assertGreater(_score_status(info, whim, [foe], last), 0)
+            last["your_roster"] = [alive]
+            self.assertEqual(_score_status(info, whim, [foe], last), -1000)
+            earlier = dict(last)
+            earlier["turn"] = 4
+            earlier["your_roster"] = [setter]
+            self.assertEqual(_score_status(info, whim, [foe], earlier), -1000)
+        finally:
+            _OUR_TRICK_ROOM.pop("room-last", None)
+
+    def test_a_finished_core_does_not_set_for_partners_who_do_not_benefit(self):
+        from battle_agent import _mode_setter_switch, _score_status
+
+        use_squads([
+            {
+                "rank": 1,
+                "framework": "Tailwind",
+                "pokemon": ["Tornadus", "Chien-Pao", "Dragonite", "Iron Hands"],
+                "core": ["Tornadus", "Chien-Pao"],
+                "description": "",
+            },
+            {
+                "rank": 2,
+                "framework": "Rain",
+                "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+                "core": ["Pelipper", "Archaludon"],
+                "description": "",
+            },
+            {
+                "rank": 3,
+                "framework": "Sun",
+                "pokemon": ["Torkoal", "Flutter Mane", "Chi-Yu", "Ursaluna"],
+                "core": ["Torkoal", "Flutter Mane"],
+                "description": "",
+            },
+            {
+                "rank": 4,
+                "framework": "Sand",
+                "pokemon": ["Tyranitar", "Garchomp", "Gholdengo", "Talonflame"],
+                "core": ["Tyranitar", "Garchomp"],
+                "description": "",
+            },
+        ])
+        wind = {"move_id": "tailwind", "base_power": 0, "accuracy": 1, "priority": 0, "move_type": "flying"}
+        torn = mon("tornadus", ["flying"], spa=110, spe=111)
+        torn["ability"] = "Prankster"
+        torn["moves"] = ["Tailwind", "Bleakwind Storm"]
+        pao = mon("chienpao", ["dark", "ice"], atk=120, spe=135)
+        pao["moves"] = ["Icicle Crash"]
+        dragonite = mon("dragonite", ["dragon", "flying"], atk=134, spe=80)
+        dragonite["moves"] = ["Extreme Speed"]
+        slow = mon("torkoal", ["fire"], spa=130, spe=20)
+        slow["moves"] = ["Eruption"]
+        fast = mon("fluttermane", ["ghost", "fairy"], spa=165, spe=135)
+        fast["moves"] = ["Moonblast"]
+        already_ahead = {
+            "turn": 1,
+            "your_roster": [torn, pao, dragonite, fast],
+            "active_pokemon": [torn, pao],
+            "opponent_team": [slow, mon("amoonguss", ["grass", "poison"], spa=85, spe=30)],
+            "opponent_active_pokemon": [slow],
+        }
+        already_ahead["opponent_team"][1]["moves"] = ["Pollen Puff"]
+        self.assertLess(_score_status(wind, torn, [slow], already_ahead), 0)
+        needs_the_double = dict(already_ahead)
+        quicker = mon("regieleki", ["electric"], spa=100, spe=200)
+        quicker["moves"] = ["Thunderbolt"]
+        needs_the_double["opponent_team"] = [quicker]
+        needs_the_double["opponent_active_pokemon"] = [quicker]
+        self.assertGreater(_score_status(wind, torn, [quicker], needs_the_double), 200)
+
+        def switch_score(setter, partners):
+            roster = [setter, *partners]
+            observation = {"turn": 1, "your_roster": roster, "active_pokemon": partners[:2]}
+            return _mode_setter_switch(setter, observation)
+
+        pelipper = mon("pelipper", ["water", "flying"], spa=95, spe=65)
+        pelipper["ability"] = "Drizzle"
+        pelipper["moves"] = ["Hurricane"]
+        arch = mon("archaludon", ["steel", "dragon"], spa=125, spe=85)
+        arch["moves"] = ["Flash Cannon"]
+        basc = mon("basculegion", ["water", "ghost"], atk=120, spe=78)
+        basc["moves"] = ["Wave Crash"]
+        incin = mon("incineroar", ["fire", "dark"], atk=115, spe=60)
+        incin["moves"] = ["Flare Blitz"]
+        rilla = mon("rillaboom", ["grass"], atk=125, spe=85)
+        rilla["moves"] = ["Wood Hammer"]
+        self.assertEqual(switch_score(pelipper, [arch, incin, rilla]), 0)
+        self.assertEqual(switch_score(pelipper, [arch, basc, rilla]), 580)
+
+        torkoal = mon("torkoal", ["fire"], spa=130, spe=20)
+        torkoal["ability"] = "Drought"
+        torkoal["moves"] = ["Eruption"]
+        mane = mon("fluttermane", ["ghost", "fairy"], spa=165, spe=135)
+        mane["moves"] = ["Moonblast"]
+        water = mon("basculegion", ["water", "ghost"], atk=120, spe=78)
+        water["moves"] = ["Wave Crash"]
+        self.assertEqual(switch_score(torkoal, [mane, water, pelipper]), 0)
+        mane["ability"] = "Protosynthesis"
+        self.assertEqual(switch_score(torkoal, [mane, water, pelipper]), 580)
+
+        ttar = mon("tyranitar", ["rock", "dark"], atk=134, spe=61)
+        ttar["ability"] = "Sand Stream"
+        ttar["moves"] = ["Rock Slide"]
+        chomp = mon("garchomp", ["dragon", "ground"], atk=130, spe=102)
+        chomp["moves"] = ["Earthquake"]
+        amoonguss = mon("amoonguss", ["grass", "poison"], spa=85, spe=30)
+        amoonguss["moves"] = ["Pollen Puff"]
+        self.assertEqual(switch_score(ttar, [incin, rilla, amoonguss]), 0)
+        self.assertEqual(switch_score(ttar, [chomp, incin, rilla]), 580)
 
 
 class MemoryTests(unittest.TestCase):

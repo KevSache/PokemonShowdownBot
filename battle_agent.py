@@ -2345,6 +2345,10 @@ def _squad_lineup_bonus(group: tuple[dict, ...], leads: tuple[dict, ...]) -> flo
         # next turn, at full HP, so that pair leads ahead of Follow Me.
         if "torkoal" in lead_names and setter in lead_names:
             bonus += 200.0
+        # The flex is who attacks once the room is up. A base Speed of 50 or
+        # less is the attacker the room moves first. A base Speed of 110 or
+        # more moves last, so it stays on the bench while this four is the plan.
+        bonus += _trick_room_flex(group, setter)
     else:
         dealer = ""
         for name in list(core) + list(squad.get("pokemon") or []):
@@ -2357,6 +2361,27 @@ def _squad_lineup_bonus(group: tuple[dict, ...], leads: tuple[dict, ...]) -> flo
     return bonus
 
 
+# One slow attacker beside a Trick Room core. Two of them clear the 220 for
+# bringing an ice answer, and the rank gap that prefers a thinner row.
+TR_FLEX = 150.0
+
+
+def _trick_room_flex(group: tuple[dict, ...], setter: str) -> float:
+    """Slow damage dealers gain. Very fast ones lose. The setter is the setup."""
+    total = 0.0
+    for mon in group:
+        if fold_species(mon.get("species")) == setter:
+            continue
+        if moves_for(mon) == [] and (mon.get("moves") or mon.get("known_moves")):
+            continue
+        spe = base_stat(mon, "spe")
+        if spe <= 50:
+            total += TR_FLEX
+        elif spe >= 110:
+            total -= TR_FLEX
+    return total
+
+
 def _mode_setter_switch(incoming: dict | None, observation: dict | None) -> float:
     """Bring the weather setter back when this team's weather is down."""
     plan = _battle_plan(observation)
@@ -2365,6 +2390,8 @@ def _mode_setter_switch(incoming: dict | None, observation: dict | None) -> floa
     if _species_key(incoming) != fold_species(plan["setter"]):
         return 0.0
     if _field_already_up(observation, "weather", plan["mode"]):
+        return 0.0
+    if not _weather_benefits_us(observation, plan):
         return 0.0
     # Larger than a strong attacker waiting on the bench, so the setter is the
     # switch that gets made while the weather is down.
@@ -2387,13 +2414,17 @@ def _setup_switch_penalty(current: dict | None, incoming: dict | None, observati
     mode = plan["mode"]
     if mode == "trickroom":
         pending = not _trick_room_up(observation or {})
+        helps = not _trick_room_helps_them(observation, plan)
     elif plan["speed"] == "tailwind":
         pending = not _tailwind_up(observation)
+        helps = _tailwind_benefits_us(observation, plan)
     elif mode in {"rain", "sun", "sand"}:
         pending = not _field_already_up(observation, "weather", mode)
+        helps = _weather_benefits_us(observation, plan)
     else:
         pending = False
-    if not pending:
+        helps = True
+    if not pending or not helps:
         return 0.0
     if hp_fraction(current) < 0.35:
         return 0.0
@@ -2412,6 +2443,8 @@ def _setter_double_switch_penalty(first: dict, second: dict, observation: dict |
         return 0.0
     if _field_already_up(observation, "weather", plan["mode"]):
         return 0.0
+    if not _weather_benefits_us(observation, plan):
+        return 0.0
     setter = fold_species(plan["setter"])
     incoming = {fold_species(first.get("species")), fold_species(second.get("species"))}
     if setter not in incoming:
@@ -2422,9 +2455,9 @@ def _setter_double_switch_penalty(first: dict, second: dict, observation: dict |
 def _setup_redirect(plan: dict, observation: dict) -> bool:
     """Follow Me or Rage Powder is the turn that lets the attackers move safely."""
     if plan["mode"] == "trickroom":
-        return not _trick_room_up(observation)
+        return not _trick_room_up(observation) and not _trick_room_helps_them(observation, plan)
     if plan["mode"] in {"rain", "sun", "sand"}:
-        return _turn_number(observation) <= 1
+        return _turn_number(observation) <= 1 and _weather_benefits_us(observation, plan)
     return False
 
 
@@ -3756,6 +3789,9 @@ SETUP_HIT = 160.0
 # Tailwind beside a Trick Room nobody is stopping. Both fields finishing leaves
 # this side moving last.
 TAILWIND_INTO_ROOM = 500.0
+# Tailwind while Trick Room is already up. Larger than Protect-beside-Tailwind
+# and a Prankster turn-1 bonus together, so the move cannot win the pair.
+TAILWIND_UNDER_ROOM = 1000.0
 # Their Torkoal under Trick Room. Larger than a chip into the setter, and
 # smaller than a knockout that stops the room from going up.
 TORKOAL_ROOM_HIT = 220.0
@@ -4313,6 +4349,42 @@ def _trick_room_up(observation: dict) -> bool:
     return not _lists_conditions_without(fields, "trickroom")
 
 
+def _trick_room_last_turn(observation: dict) -> bool:
+    """The last turn our Trick Room is still up. Opponent rooms have no count."""
+    remembered = _OUR_TRICK_ROOM.get(_session_key(observation))
+    if not remembered:
+        return False
+    _clicked, last = remembered
+    return _turn_number(observation) == last
+
+
+def _trick_room_setter_alive(observation: dict) -> bool:
+    """A living Pokémon that can click Trick Room again."""
+    party = list(_our_bench(observation).values()) + _opponent_party(observation)
+    for mon in party:
+        if mon and not is_fainted(mon) and "trickroom" in _mon_move_ids(mon):
+            return True
+    plan = _battle_plan(observation)
+    setter = fold_species(plan.get("setter")) if plan and plan.get("mode") == "trickroom" else ""
+    if not setter:
+        return False
+    return any(mon and not is_fainted(mon) and _species_key(mon) == setter for mon in party)
+
+
+def _tailwind_blocked_by_room(observation: dict | None) -> bool:
+    """Trick Room is up, and Tailwind would make this side move last.
+
+    The last turn is the exception when the setter is already fainted: the
+    room ends after this turn and nobody can click it again, so Tailwind
+    starts on the normal-speed turn.
+    """
+    if not observation or not _trick_room_up(observation):
+        return False
+    if _trick_room_last_turn(observation) and not _trick_room_setter_alive(observation):
+        return False
+    return True
+
+
 def _acts_before(foe: dict, foe_priority: int, actor: dict, actor_priority: int, observation: dict) -> bool:
     """True when this foe's move resolves before the actor's move.
 
@@ -4711,9 +4783,9 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
     if _tailwind_up(observation):
         # Setting it again does not refresh the field. Lose to any real move.
         return -400.0
-    if _trick_room_up(observation):
+    if _tailwind_blocked_by_room(observation):
         # Doubling Speed under Trick Room makes the slow side move last.
-        return -400.0
+        return -TAILWIND_UNDER_ROOM
     foe_tailwind = _tailwind_up(observation, opponent=True)
     live_foes = [foe for foe in foes if not is_fainted(foe)]
     allies = _live_side(observation) or ([actor] if actor and not is_fainted(actor) else [])
@@ -5287,6 +5359,71 @@ def _trick_room_helps_them(observation: dict, plan: dict) -> bool:
     return all(speed(foe, their_tail) < our_floor for foe in theirs)
 
 
+def _brought_dealers(observation: dict, plan: dict) -> list[dict]:
+    """Attackers on the brought four, without the setter."""
+    setter = fold_species(plan.get("setter"))
+    return _main_dealers(list(_our_bench(observation).values()), {setter} if setter else set())
+
+
+def _benefits_from(mon: dict, mode: str) -> bool | None:
+    """Whether this Pokémon uses the weather. None means the set is unknown."""
+    types = set(mon_types(mon))
+    ability = ability_of(mon)
+    move_ids = _mon_move_ids(mon)
+    known = bool(move_ids or mon.get("moves") or mon.get("known_moves"))
+    if mode == "rain":
+        if "water" in types or ability == "swiftswim" or move_ids & (RAIN_ACCURACY | {"electroshot", "weatherball"}):
+            return True
+        return None if not types and not known else False
+    if mode == "sun":
+        fire_move = any(fold_species(_move_entry(move_id).get("type")) == "fire" for move_id in move_ids)
+        if (
+            ability in {"chlorophyll", "protosynthesis", "flowergift"}
+            or "fire" in types
+            or fire_move
+            or move_ids & (_SUN_MOVES | {"weatherball"})
+        ):
+            return True
+        return None if not types and not known else False
+    if mode == "sand":
+        if ability in {"sandrush", "sandforce"} or types & {"rock", "ground", "steel"} or "weatherball" in move_ids:
+            return True
+        return None if not types and not known else False
+    return None
+
+
+def _weather_benefits_us(observation: dict | None, plan: dict) -> bool:
+    """True when a brought attacker uses the weather. The setter does not count."""
+    if not observation or plan.get("mode") not in {"rain", "sun", "sand"}:
+        return True
+    dealers = _brought_dealers(observation, plan)
+    if not dealers:
+        return True
+    flags = [_benefits_from(mon, plan["mode"]) for mon in dealers]
+    if any(flag is True for flag in flags):
+        return True
+    return any(flag is None for flag in flags)
+
+
+def _tailwind_benefits_us(observation: dict | None, plan: dict) -> bool:
+    """True when doubling Speed lets a brought attacker move ahead of one of theirs."""
+    if not observation:
+        return True
+    ours = _brought_dealers(observation, plan)
+    theirs = _main_dealers(_opponent_party(observation), set())
+    if not ours or not theirs:
+        return True
+    their_tail = _tailwind_up(observation, opponent=True)
+    for mon in ours:
+        before = speed(mon, False)
+        after = speed(mon, True)
+        for foe in theirs:
+            foe_speed = speed(foe, their_tail)
+            if before < foe_speed < after:
+                return True
+    return False
+
+
 def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, target: int = 0, slot: int = 0) -> float:
     move_id = info["move_id"]
     our_tailwind = _tailwind_up(observation)
@@ -5297,10 +5434,23 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
     trick_room = _trick_room_up(observation)
     plan = _battle_plan(observation)
     if move_id == "tailwind":
-        if plan and plan["mode"] == "trickroom" and not our_tailwind:
+        if _tailwind_blocked_by_room(observation):
+            return -TAILWIND_UNDER_ROOM
+        room_ending = (
+            _trick_room_up(observation)
+            and _trick_room_last_turn(observation)
+            and not _trick_room_setter_alive(observation)
+        )
+        if plan and plan["mode"] == "trickroom" and not our_tailwind and not room_ending:
             return -400.0
         score = _tailwind_score(actor, foes, observation, info)
         if plan and plan["speed"] == "tailwind" and not our_tailwind and not trick_room:
+            # The core can be brought beside two Pokémon the double does not
+            # help. Setting it is then a lost turn. A board with no brought
+            # four still uses the speed-flip score below.
+            brought = observation.get("your_roster") or observation.get("team")
+            if isinstance(brought, list) and len(brought) >= 2 and not _tailwind_benefits_us(observation, plan):
+                return -400.0
             score += 160.0
         return score
     if move_id == "trickroom":
@@ -5315,9 +5465,10 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
                 return 42
             return -400
         if plan and plan["mode"] == "trickroom":
-            # A finished core is the slow side. A setter alone is not: if their
-            # damage dealers are all slower than ours, the room moves them first.
-            if plan.get("partial") and _trick_room_helps_them(observation, plan):
+            # The brought attackers are the side the room moves. A finished
+            # core can still be the fast pair, and then the room moves the
+            # opponent first. Choice Scarf and Tailwind are part of the comparison.
+            if _trick_room_helps_them(observation, plan):
                 return -400.0
             return 520.0
         return 42 if slower else 8
