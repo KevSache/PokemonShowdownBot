@@ -682,6 +682,42 @@ def blob(value: object) -> str:
     return json.dumps(value).lower()
 
 
+# Always hit in rain. The catalog accuracy is the dry number.
+RAIN_ACCURACY = {"hurricane", "thunder", "bleakwindstorm"}
+CHOICE_ITEMS = {"choiceband", "choicespecs", "choicescarf"}
+# Wide Guard blocks every spread into that side for the turn.
+
+
+def _weather_text(observation: dict | None) -> str:
+    return blob((observation or {}).get("weather"))
+
+
+def _rain_up(observation: dict | None) -> bool:
+    return "rain" in _weather_text(observation)
+
+
+def _sand_up(observation: dict | None) -> bool:
+    return "sand" in _weather_text(observation)
+
+
+def _field_accuracy(move_id: str, accuracy: float, observation: dict | None) -> float:
+    """Hurricane, Thunder, and Bleakwind Storm do not miss in rain."""
+    if fold_species(move_id) in RAIN_ACCURACY and _rain_up(observation):
+        return 1.0
+    return accuracy
+
+
+def _sand_chip(mon: dict | None, observation: dict | None) -> float:
+    """Sandstorm removes 1/16 of a Pokémon that is not immune to it."""
+    if not mon or is_fainted(mon) or not _sand_up(observation):
+        return 0.0
+    if any(typing in mon_types(mon) for typing in ("rock", "ground", "steel")):
+        return 0.0
+    if ability_of(mon) in {"overcoat", "magicguard"} or item_of(mon) == "safetygoggles":
+        return 0.0
+    return 1.0 / 16.0
+
+
 def weather_multiplier(move_type: str, weather: object) -> float:
     text = blob(weather)
     sun = "sun" in text or "sunnyday" in text
@@ -757,8 +793,8 @@ def _tailwind_up(observation: dict | None, *, opponent: bool = False) -> bool:
 # (session, "us"|"foe", slot) -> {turn: species that occupied the slot when the turn was chosen}.
 # Fake Out works when this species was not there on the previous turn.
 _OCCUPANTS: dict[tuple, dict[int, str]] = {}
-# Session -> the turn a fainted slot was replaced. The next turn does not pivot again.
-_FREE_SWITCH_TURN: dict[str, int] = {}
+# Session -> (turn, slots that were fainted and replaced). Only those slots are held next turn.
+_FREE_SWITCH_TURN: dict[str, tuple[int, set[int]]] = {}
 # Larger than the weather-setter switch and a strong attacker's value gap.
 BENCH_STAY = 1500.0
 # Session -> screen id -> (turn it was clicked, last turn it is still up).
@@ -802,24 +838,29 @@ def _find_slot(observation: dict, mon: dict | None, side: str) -> int | None:
 
 
 def _note_free_switch(observation: dict, actives: list, action: dict) -> None:
-    """Remember a replacement sent in after a knockout."""
+    """Remember which fainted slots were replaced."""
     session = _session_key(observation)
     if not session:
         return
+    replaced = set()
     for index, key in enumerate(("slot_0", "slot_1")):
         choice = action.get(key) or {}
         active = actives[index] if index < len(actives) else None
         if choice.get("type") == "switch" and is_fainted(active):
-            _FREE_SWITCH_TURN[session] = _turn_number(observation)
-            return
+            replaced.add(index)
+    if replaced:
+        _FREE_SWITCH_TURN[session] = (_turn_number(observation), replaced)
 
 
-def _just_replaced(observation: dict | None) -> bool:
-    """True on the turn after a fainted slot was replaced."""
+def _replaced_slots(observation: dict | None) -> set[int]:
+    """Slots that came in after a knockout on the previous turn."""
     noted = _FREE_SWITCH_TURN.get(_session_key(observation))
-    if noted is None:
-        return False
-    return _turn_number(observation) == noted + 1
+    if not noted:
+        return set()
+    turn, slots = noted
+    if _turn_number(observation) != turn + 1:
+        return set()
+    return slots
 
 
 def _replacement_pivot(first: dict, second: dict, actives: list) -> bool:
@@ -838,6 +879,24 @@ def _replacement_pivot(first: dict, second: dict, actives: list) -> bool:
         else:
             partner_left = True
     return replaced and partner_left
+
+
+def _partner_must_leave(
+    first: dict,
+    second: dict,
+    actives: list,
+    foes: list[dict],
+    observation: dict,
+    bench: dict,
+) -> bool:
+    """The living partner is knocked out where it stands, and the switch is not."""
+    for choice, active in zip((first, second), actives):
+        if choice.get("kind") != "switch" or not active or is_fainted(active):
+            continue
+        incoming = bench.get(fold_species(choice.get("species"))) or {"species": choice.get("species")}
+        if _pressure(active, foes, observation) >= 1 and _pressure(incoming, foes, observation) < 0.85:
+            return True
+    return False
 
 
 def _fake_out_ready(observation: dict | None, actor: dict | None, *, slot: int | None = None, side: str = "us") -> bool:
@@ -1468,7 +1527,7 @@ def choose_draft(state: dict) -> dict | None:
         score = _draft_score(species, owned, foes)
         # Archaludon and Basculegion only appear on rain rows. Without Pelipper
         # those rows cannot play, so the record must not start them anyway.
-        if _rain_locked(species, owned_folded, legal):
+        if _rain_locked(species, owned_folded, legal) or _pelipper_without_attacker(species, owned_folded, legal):
             score -= 1_000_000
         key = (score, str(card.get("card_id") or ""))
         if best is None or score > best_score or (score == best_score and key[1] < best_key):
@@ -1555,6 +1614,22 @@ def _rain_locked(species: str, owned: set[str], legal: set[str]) -> bool:
     if not rows:
         return False
     return all(_framework_mode(squad.get("framework") or "") == "rain" for squad in rows)
+
+
+# The cards Pelipper's record is actually standing in for. Without one of them,
+# rain has a setter and nothing that uses the rain.
+RAIN_ATTACKERS = {"archaludon", "basculegion", "urshifurapidstrike"}
+
+
+def _pelipper_without_attacker(species: str, owned: set[str], legal: set[str]) -> bool:
+    """Pelipper's games come from Archaludon, Basculegion, and Urshifu.
+
+    The record is not a reason to take Pelipper once every one of those
+    attackers is gone.
+    """
+    if fold_species(species) != "pelipper":
+        return False
+    return not (RAIN_ATTACKERS & (owned | legal))
 
 
 def _framework_mode(framework: str) -> str:
@@ -1960,6 +2035,32 @@ def _is_setup_target(foe: dict | None, observation: dict) -> bool:
     return bool(deny and foe and not is_fainted(foe) and _species_key(foe) == deny["species"])
 
 
+def _torkoal_room_aim(actor: dict, recipients: list[dict], foes: list[dict], observation: dict) -> float:
+    """Hit their Torkoal, unless a knockout would stop Trick Room from going up.
+
+    Before the room is up, removing the setter is the way to stop Eruption.
+    A hit that cannot do that, and any hit once the room is up, goes to
+    Torkoal, because that is the move the room is for. A Trick Room side of
+    our own wants the room too, so it cuts Torkoal instead of the setter.
+    """
+    if not any(foe and _species_key(foe) == "torkoal" for foe in recipients):
+        return 0.0
+    theirs = _opponent_plan(observation)
+    if not theirs or theirs.get("mode") != "trickroom":
+        return 0.0
+    party = theirs.get("party") or []
+    if not any(_species_key(mon) == "torkoal" and not is_fainted(mon) for mon in party):
+        return 0.0
+    ours = _battle_plan(observation)
+    if _trick_room_up(observation) or (ours and ours.get("mode") == "trickroom"):
+        return TORKOAL_ROOM_HIT
+    setter_name = fold_species(_deny_species(theirs, observation, "trickroom") or theirs.get("setter") or "")
+    setter = next((foe for foe in foes if foe and _species_key(foe) == setter_name and not is_fainted(foe)), None)
+    if setter and actor and _our_hit_kos(actor, setter, observation):
+        return 0.0
+    return TORKOAL_ROOM_HIT
+
+
 def _setup_pressure(move_id: str, recipients: list[dict], observation: dict, *, flinch: bool) -> float:
     """Extra value for hitting the setter of a setup this side should stop."""
     if not any(_is_setup_target(foe, observation) for foe in recipients):
@@ -2098,6 +2199,10 @@ def _squad_lineup_bonus(group: tuple[dict, ...], leads: tuple[dict, ...]) -> flo
                 break
         if support and support in lead_names:
             bonus += 100.0
+        # Torkoal Protects while the setter clicks Trick Room. Eruption is the
+        # next turn, at full HP, so that pair leads ahead of Follow Me.
+        if "torkoal" in lead_names and setter in lead_names:
+            bonus += 200.0
     else:
         dealer = ""
         for name in list(core) + list(squad.get("pokemon") or []):
@@ -2808,7 +2913,11 @@ def choose_doubles_turn(observation: dict, template: dict, *, commit: bool = Tru
             _attach_actor(second, actor_b)
             score = solo[id(first)] + solo[id(second)]
             score += _synergy(first, second, actor_a, actor_b, foes, observation)
-            if _replacement_pivot(first, second, actives):
+            score += _helping_hand_bonus(first, second, solo)
+            score += _redirect_adjustment(first, second, actor_a, actor_b, foes, observation, solo)
+            if _replacement_pivot(first, second, actives) and not _partner_must_leave(
+                first, second, actives, foes, observation, bench,
+            ):
                 score -= BENCH_STAY
             score -= _friendly_fire(first, actor_b, observation)
             score -= _friendly_fire(second, actor_a, observation)
@@ -3298,9 +3407,9 @@ def _score_switch(incoming: dict, current: dict | None, foes: list[dict], observ
     score += _check_switch_bonus(incoming, current, foes, observation)
     score += _regenerator_bonus(current)
     score -= _setup_switch_penalty(current, incoming, observation)
-    # The replacement was just chosen. Switching again sends the other bench
-    # Pokémon in before this one has acted.
-    if _just_replaced(observation):
+    # The Pokémon that just came in for free stays, unless staying is a knockout
+    # and the bench Pokémon would survive. The partner is not held by this.
+    if slot in _replaced_slots(observation) and not (threatened >= 1 and incoming_pressure < 0.85):
         score -= BENCH_STAY
     return score
 
@@ -3415,6 +3524,13 @@ SETUP_HIT = 160.0
 # Tailwind beside a Trick Room nobody is stopping. Both fields finishing leaves
 # this side moving last.
 TAILWIND_INTO_ROOM = 500.0
+# Their Torkoal under Trick Room. Larger than a chip into the setter, and
+# smaller than a knockout that stops the room from going up.
+TORKOAL_ROOM_HIT = 220.0
+# Torkoal Protects beside Trick Room so the next turn is a full Eruption.
+# Larger than the Eruption the scorer still counts when the hit lands after a
+# faster foe, because that hit has already cut the move.
+TORKOAL_PROTECT_ROOM = 400.0
 _PROTECT_LOGIC: dict[str, str] = {}
 # Session -> {"turn": turn the attacks were chosen, "rows": foes that could see a knockout}.
 _PROTECT_WATCH: dict[str, dict] = {}
@@ -3653,11 +3769,60 @@ def _expected_protect_ids(foes: list[dict], observation: dict) -> set[int]:
     return found
 
 
-def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observation: dict, slot: int = 0) -> float:
+def _choice_locked_move(actor: dict | None, observation: dict, slot: int) -> str:
+    """The move a Choice item is still forcing, or blank when the holder may pick."""
+    if item_of(actor) not in CHOICE_ITEMS:
+        return ""
+    moves = _earlier_moves(observation, slot, 1)
+    return moves[0] if moves and moves[0] else ""
+
+
+def _wide_guard_factor(
+    move_id: str,
+    target: int,
+    actor: dict,
+    foes: list[dict],
+    observation: dict,
+    move_type: str,
+    category: str,
+    power: float,
+) -> float:
+    """A spread misses when Wide Guard is up, or a foe who knows it would be knocked out."""
+    spread = int(target) == 0 or _move_hits_both_foes({"id": move_id})
+    if not spread:
+        return 1.0
+    if side_has(observation.get("opponent_side_conditions"), "wideguard"):
+        return 0.0
+    screens = observation.get("opponent_side_conditions")
+    for foe in foes:
+        if not foe or is_fainted(foe) or "wideguard" not in _move_names(foe):
+            continue
+        fraction = _hit_fraction(
+            actor, foe, move_type, category, power, 1.0, observation, screens, move_id=move_id,
+        )
+        fraction *= _spread_scale(move_id, target, [foe], observation)
+        if fraction >= 1:
+            return 0.0
+    return 1.0
+
+
+def _score_move(
+    info: dict,
+    target: int,
+    actor: dict,
+    foes: list[dict],
+    observation: dict,
+    slot: int = 0,
+    *,
+    redirected: bool = False,
+) -> float:
     move_id = info["move_id"]
     power = info["base_power"]
+    locked = _choice_locked_move(actor, observation, slot)
+    if locked and move_id != locked:
+        return -20.0
     if move_id in PROTECT:
-        return _score_protect(actor, foes, observation)
+        return _score_protect(actor, foes, observation, slot, redirected=redirected)
     if target < 0 and move_id not in ALLY_BENEFIT:
         return -20
     if _priority_blocked(info, actor, target, foes, observation):
@@ -3670,7 +3835,10 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
         return -15
     category = info["category"]
     power = info["base_power"]
-    accuracy = info["accuracy"]
+    accuracy = _field_accuracy(move_id, float(info.get("accuracy") or 1), observation)
+    guard = _wide_guard_factor(
+        move_id, target, actor, foes, observation, info.get("move_type") or "", category, power,
+    )
     screens = observation.get("opponent_side_conditions")
     expected = 0.0
     knockouts = 0.0
@@ -3697,7 +3865,7 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
             continue
         if fraction <= 0:
             continue
-        weight = weights.get(id(foe), 1.0) * accuracy
+        weight = weights.get(id(foe), 1.0) * accuracy * guard
         if id(foe) in _expected_protect_ids(foes, observation) and not _hits_through_protect(actor, move_id, category):
             weight *= PROTECT_CONNECT_FACTOR
         # Overkill on a foe was paying for Earthquake's hit on the partner.
@@ -3773,7 +3941,7 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
         score += 45
     if score > 0:
         score *= 1.0 - _faint_chance_before_move(
-            actor, _move_priority(info, actor, observation), foes, observation
+            actor, _move_priority(info, actor, observation), foes, observation, redirected=redirected,
         )
     # The lead bonus stays even when a faster foe would faint this Pokémon
     # before a normal attack. Fake Out still has to connect: an immunity or
@@ -3789,6 +3957,7 @@ def _score_move(info: dict, target: int, actor: dict, foes: list[dict], observat
         observation,
         flinch=bool(lead_fake_out and flinchable),
     )
+    score += _torkoal_room_aim(actor, recipients, foes, observation)
     return score
 
 
@@ -3966,7 +4135,14 @@ def _preemptive_hit(foe: dict, actor: dict, actor_priority: int, observation: di
     return best_fraction, best_spread
 
 
-def _faint_chance_before_move(actor: dict, actor_priority: int, foes: list[dict], observation: dict) -> float:
+def _faint_chance_before_move(
+    actor: dict,
+    actor_priority: int,
+    foes: list[dict],
+    observation: dict,
+    *,
+    redirected: bool = False,
+) -> float:
     """Chance this Pokémon faints before a move of this priority acts.
 
     Each faster foe is taken to aim a single-target move at one of our live
@@ -3989,6 +4165,9 @@ def _faint_chance_before_move(actor: dict, actor_priority: int, foes: list[dict]
         fraction, spread = hit
         if spread:
             fraction *= 0.75
+        elif redirected:
+            # Follow Me and Rage Powder catch the single-target hit.
+            continue
         fraction = min(fraction, 1.0)
         if spread or slots == 1:
             forced += fraction
@@ -4165,7 +4344,14 @@ def _our_hit_kos(actor: dict, foe: dict, observation: dict) -> bool:
     return False
 
 
-def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int = 0) -> float:
+def _score_protect(
+    actor: dict,
+    foes: list[dict],
+    observation: dict,
+    slot: int = 0,
+    *,
+    redirected: bool = False,
+) -> float:
     score = 18.0
     fraction = hp_fraction(actor)
     if fraction < 0.45:
@@ -4176,8 +4362,10 @@ def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int =
     for foe in foes:
         if is_fainted(foe):
             continue
-        threat = _incoming_fraction(foe, actor, observation, blocked_by_protect=True)
-        raw = _incoming_fraction(foe, actor, observation)
+        threat = _incoming_fraction(
+            foe, actor, observation, blocked_by_protect=True, spread_only=redirected,
+        )
+        raw = _incoming_fraction(foe, actor, observation, spread_only=redirected)
         if raw > 0 and threat <= 0:
             # Unseen Fist, and anything else that ignores Protect, still lands.
             punches_through = True
@@ -4202,6 +4390,9 @@ def _score_protect(actor: dict, foes: list[dict], observation: dict, slot: int =
             blocked = True
             score += 16
     if punches_through and not blocked:
+        return -20.0
+    if redirected and not blocked:
+        # The single-target hit is on the redirector. Protect does not buy this slot a turn.
         return -20.0
     if ko_saved > 0 and _just_protected(observation, slot):
         # Protect already bought the turn. A second one usually fails, so the
@@ -4289,7 +4480,8 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
         # Setting it again does not refresh the field. Lose to any real move.
         return -400.0
     if _trick_room_up(observation):
-        return 4.0
+        # Doubling Speed under Trick Room makes the slow side move last.
+        return -400.0
     foe_tailwind = _tailwind_up(observation, opponent=True)
     live_foes = [foe for foe in foes if not is_fainted(foe)]
     allies = _live_side(observation) or ([actor] if actor and not is_fainted(actor) else [])
@@ -4952,6 +5144,39 @@ def _tailwind_protect_bonus(
     return bonus
 
 
+def _torkoal_protect_room(
+    first: dict,
+    second: dict,
+    actor_a: dict | None,
+    actor_b: dict | None,
+    foes: list[dict],
+    observation: dict,
+) -> float:
+    """Torkoal Protects on the turn Trick Room goes up, then Eruption is full."""
+    if _trick_room_up(observation):
+        return 0.0
+    plan = _battle_plan(observation)
+    if not plan or plan.get("mode") != "trickroom":
+        return 0.0
+    for protect_choice, protect_actor, other in (
+        (first, actor_a, second),
+        (second, actor_b, first),
+    ):
+        if _folded_move(protect_choice) not in PROTECT or _folded_move(other) != "trickroom":
+            continue
+        if _species_key(protect_actor) != "torkoal":
+            continue
+        # A faster foe hits first and cuts Eruption. Protect spends the turn
+        # so the next one is at full HP under the room.
+        if not any(
+            foe and not is_fainted(foe) and _acts_before(foe, 0, protect_actor, 0, observation)
+            for foe in foes
+        ):
+            return 0.0
+        return TORKOAL_PROTECT_ROOM
+    return 0.0
+
+
 def _synergy(
     first: dict,
     second: dict,
@@ -4974,8 +5199,9 @@ def _synergy(
     ]
     if ids & PROTECT and max(powers) > 0:
         bonus += 16
-    if ids & HELPING and max(powers) > 0:
+    if "coaching" in ids and max(powers) > 0:
         bonus += 20
+    bonus += _torkoal_protect_room(first, second, actor_a, actor_b, foes or [], observation or {})
     if "fakeout" in ids and max(powers) > 0:
         bonus += 12
     bonus += _tailwind_protect_bonus(first, second, actor_a, actor_b, foes or [], observation or {})
@@ -5461,6 +5687,8 @@ def _hit_fraction(
             defense /= stage_multiplier(stage)
     defense *= _ruin_factor(defender, defense_stat, observation, (attacker, defender))
     defense *= _defense_item_multiplier(item_of(defender), "physical" if defense_stat == "def" else "special")
+    if defense_stat == "spd" and "rock" in mon_types(defender) and _sand_up(observation):
+        defense *= 1.5
     stab = 1.5 if move_type and move_type in mon_types(attacker) else 1.0
     if stab > 1 and ability == "adaptability":
         stab = 2.0
@@ -5555,6 +5783,7 @@ def _incoming_fraction(
     *,
     blocked_by_protect: bool = False,
     category_filter: str = "",
+    spread_only: bool = False,
 ) -> float:
     if _immobilized(attacker):
         return 0.0
@@ -5563,6 +5792,8 @@ def _incoming_fraction(
     for move in moves_for(attacker):
         move_id = str(move.get("id") or move.get("name") or "")
         if fold_species(move_id) == "fakeout" and not _fake_out_ready(observation, attacker, side="foe"):
+            continue
+        if spread_only and not _move_hits_both_foes(move):
             continue
         category = str(move.get("category") or "")
         if category_filter and category != category_filter:
@@ -5592,7 +5823,50 @@ def _pressure(mon: dict | None, foes: list[dict], observation: dict) -> float:
     live = [foe for foe in foes if not is_fainted(foe)]
     if not live:
         return 0.0
-    return max(_incoming_fraction(foe, mon, observation) for foe in live)
+    return max(_incoming_fraction(foe, mon, observation) for foe in live) + _sand_chip(mon, observation)
+
+
+def _helping_hand_bonus(first: dict, second: dict, solo: dict[int, float]) -> float:
+    """Helping Hand makes the partner's damaging hit 1.5×. That half is added here."""
+    for support, attack in ((first, second), (second, first)):
+        if _folded_move(support) != "helpinghand":
+            continue
+        if attack.get("kind") != "move":
+            continue
+        info = attack.get("info") or {}
+        power = float(info.get("base_power") or 0)
+        if power <= 0 and _folded_move(attack) not in PERCENT_HP_MOVES:
+            continue
+        return 0.5 * max(0.0, solo.get(id(attack), 0.0))
+    return 0.0
+
+
+def _redirect_adjustment(
+    first: dict,
+    second: dict,
+    actor_a: dict | None,
+    actor_b: dict | None,
+    foes: list[dict],
+    observation: dict,
+    solo: dict[int, float],
+) -> float:
+    """Follow Me puts single-target hits on the redirector, so the partner is rescored."""
+    for support, attack, actor in (
+        (first, second, actor_b),
+        (second, first, actor_a),
+    ):
+        if _folded_move(support) not in REDIRECT or attack.get("kind") != "move" or not actor:
+            continue
+        move = _folded_move(attack)
+        if move in REDIRECT:
+            continue
+        info = attack.get("info") or {}
+        slot = int(attack.get("slot") or 0)
+        target = int(attack.get("target") or 0)
+        if move in PROTECT or float(info.get("base_power") or 0) > 0 or move in PERCENT_HP_MOVES:
+            rescored = _score_move(info, target, actor, foes, observation, slot, redirected=True)
+            return rescored - solo.get(id(attack), 0.0)
+    return 0.0
 
 
 def _folded_move(choice: dict) -> str:

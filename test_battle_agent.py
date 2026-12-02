@@ -300,7 +300,6 @@ class DoublesTests(unittest.TestCase):
             ],
         }, commit=False)
         self.assertNotEqual(nxt["slot_0"]["type"], "switch")
-        self.assertNotEqual(nxt["slot_1"]["type"], "switch")
 
     def test_immune_move_loses_to_a_move_that_hits(self):
         actor = mon("pikachu", ["electric"], spa=90)
@@ -1916,17 +1915,17 @@ class DraftTests(unittest.TestCase):
     def test_first_pick_uses_the_species_record(self):
         use_draft_prior({
             "pokemon": {
-                "pelipper": {"name": "Pelipper", "games": 400, "win_rate": 0.55},
+                "incineroar": {"name": "Incineroar", "games": 400, "win_rate": 0.55},
                 "magikarp": {"name": "Magikarp", "games": 8, "win_rate": 0.4},
             },
             "pairs": {},
         })
         state = _draft_state(
-            [{"card_id": "vgc-magikarp", "species": "Magikarp"}, {"card_id": "vgc-pelipper", "species": "Pelipper"}],
+            [{"card_id": "vgc-magikarp", "species": "Magikarp"}, {"card_id": "vgc-incineroar", "species": "Incineroar"}],
             [],
         )
         call = battle_action(state)
-        self.assertEqual(call["action"], {"type": "draft_pick", "card_id": "vgc-pelipper"})
+        self.assertEqual(call["action"], {"type": "draft_pick", "card_id": "vgc-incineroar"})
 
     def test_a_faster_card_wins_a_similar_record(self):
         use_draft_prior({
@@ -2429,6 +2428,27 @@ class DraftTests(unittest.TestCase):
         taken = battle_action(fallback)
         self.assertIn(taken["action"]["card_id"], {"vgc-archaludon", "vgc-basculegion"})
 
+    def test_pelipper_is_not_taken_when_the_rain_attackers_are_gone(self):
+        use_squads(None)
+        use_draft_prior({
+            "pokemon": {
+                "pelipper": {"name": "Pelipper", "games": 5000, "win_rate": 0.6},
+                "incineroar": {"name": "Incineroar", "games": 20, "win_rate": 0.4},
+                "snorlax": {"name": "Snorlax", "games": 20, "win_rate": 0.4},
+            },
+            "pairs": {},
+        })
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-incineroar", "species": "Incineroar"},
+            {"card_id": "vgc-snorlax", "species": "Snorlax"},
+        ]
+        decision = battle_action(_draft_state(cards, []))
+        self.assertNotEqual(decision["action"]["card_id"], "vgc-pelipper")
+        with_attacker = cards + [{"card_id": "vgc-archaludon", "species": "Archaludon"}]
+        opened = battle_action(_draft_state(with_attacker, []))
+        self.assertEqual(opened["action"]["card_id"], "vgc-pelipper")
+
     def test_a_shell_is_drafted_when_its_fourth_piece_is_not_in_the_pool(self):
         use_squads(None)
         use_draft_prior({
@@ -2620,6 +2640,31 @@ class DraftTests(unittest.TestCase):
             {"roster": rain},
         )["leads"]
         self.assertEqual(set(rain_leads), {"Tornadus", "Pelipper"})
+
+    def test_a_trick_room_team_leads_torkoal_with_the_setter(self):
+        use_squads([{
+            "rank": 1,
+            "framework": "Indeedee Trick Room",
+            "pokemon": ["Hatterene", "Indeedee-F", "Torkoal", "Ursaluna"],
+            "core": ["Hatterene", "Indeedee-F"],
+            "description": "",
+        }])
+        roster = []
+        for name in ["Hatterene", "Indeedee-F", "Torkoal", "Ursaluna", "Snorlax", "Blissey"]:
+            card = {"species": name}
+            if name == "Indeedee-F":
+                card["moves"] = ["Follow Me", "Helping Hand"]
+            if name == "Hatterene":
+                card["moves"] = ["Trick Room", "Psychic"]
+            if name == "Torkoal":
+                card["moves"] = ["Eruption", "Protect"]
+                card["ability"] = "Drought"
+            roster.append(card)
+        leads = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [{"species": "Incineroar"}]},
+            {"roster": [card["species"] for card in roster]},
+        )["leads"]
+        self.assertEqual(set(leads), {"Hatterene", "Torkoal"})
 
     def test_a_trick_room_team_sets_room_before_it_attacks(self):
         from battle_agent import _score_status
@@ -3157,6 +3202,109 @@ class OpponentSetupTests(unittest.TestCase):
         into_sun = _score_move(hit, 1, user, [sun, other], observation)
         into_other = _score_move(hit, 2, user, [sun, other], observation)
         self.assertGreater(into_sun, into_other + 100)
+
+    def test_torkoal_protects_beside_trick_room(self):
+        self._squads()
+        torkoal = mon("torkoal", ["fire"], spa=130, spe=20, hp=80)
+        torkoal["ability"] = "Drought"
+        torkoal["moves"] = ["Eruption", "Protect"]
+        setter = mon("farigiraf", ["normal", "psychic"], spa=90, spe=60)
+        foe = mon("fluttermane", ["ghost", "fairy"], spa=165, spe=135)
+        foe["moves"] = ["Moonblast"]
+        action = choose_doubles_turn({
+            "turn": 1,
+            "your_roster": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "active_pokemon": [torkoal, setter],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "eruption", "move_type": "fire", "category": "special", "base_power": 150, "targets": [1]},
+                    {"type": "move", "move_id": "protect", "targets": [0]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "trickroom", "move_type": "psychic", "category": "status", "base_power": 0, "priority": -7, "targets": [0]},
+                    {"type": "move", "move_id": "psychic", "move_type": "psychic", "category": "special", "base_power": 90, "targets": [1]},
+                ]},
+            ],
+        }, commit=False)
+        self.assertEqual(action["slot_0"]["move_id"], "protect")
+        self.assertEqual(action["slot_1"]["move_id"], "trickroom")
+
+    def test_their_torkoal_is_the_target_once_the_room_is_up(self):
+        from battle_agent import _score_move
+
+        self._squads()
+        user = mon("garchomp", ["dragon", "ground"], atk=140, spe=102)
+        user["moves"] = ["Earthquake"]
+        torkoal = mon("torkoal", ["fire"], hp=100, spd=90, spe=20)
+        torkoal["moves"] = ["Eruption", "Protect"]
+        torkoal["ability"] = "Drought"
+        setter = mon("farigiraf", ["normal", "psychic"], hp=120, spd=90, spe=60)
+        setter["moves"] = ["Trick Room", "Psychic"]
+        hit = {"move_id": "earthquake", "base_power": 100, "category": "physical", "move_type": "ground", "accuracy": 1, "priority": 0}
+        room = {
+            "turn": 2,
+            "fields": ["Trick Room"],
+            "your_roster": [
+                {"species": "Tornadus"},
+                {"species": "Chien-Pao"},
+                {"species": "Dragonite"},
+                {"species": "Iron Hands"},
+            ],
+            "active_pokemon": [user, mon("chienpao", ["dark", "ice"], spe=135)],
+            "opponent_team": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "opponent_active_pokemon": [torkoal, setter],
+        }
+        into_torkoal = _score_move(hit, 1, user, [torkoal, setter], room)
+        into_setter = _score_move(hit, 2, user, [torkoal, setter], room)
+        self.assertGreater(into_torkoal, into_setter)
+        frail = dict(setter)
+        frail["current_hp"] = 1
+        frail["max_hp"] = 400
+        down = dict(room)
+        down["turn"] = 1
+        down.pop("fields")
+        down["opponent_active_pokemon"] = [torkoal, frail]
+        into_torkoal = _score_move(hit, 1, user, [torkoal, frail], down)
+        into_setter = _score_move(hit, 2, user, [torkoal, frail], down)
+        self.assertGreater(into_setter, into_torkoal)
+
+    def test_tailwind_is_not_set_the_turn_after_trick_room(self):
+        from battle_agent import _score_status
+
+        whim = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
+        whim["ability"] = "Prankster"
+        foe = mon("torkoal", ["fire"], spe=20)
+        info = {"move_id": "tailwind", "move_type": "flying", "base_power": 0, "priority": 1}
+        self.assertLess(_score_status(info, whim, [foe], {"turn": 2, "fields": ["Trick Room"]}), 0)
+        action = choose_doubles_turn({
+            "turn": 2,
+            "fields": ["Trick Room"],
+            "active_pokemon": [whim, mon("garchomp", ["dragon", "ground"], atk=130, spe=102)],
+            "opponent_active_pokemon": [foe, mon("amoonguss", ["grass", "poison"], spe=30)],
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "priority": 1, "targets": [0]},
+                    {"type": "move", "move_id": "moonblast", "move_type": "fairy", "category": "special", "base_power": 95, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "earthquake", "move_type": "ground", "category": "physical", "base_power": 100, "targets": [0]},
+                ]},
+            ],
+        }, commit=False)
+        self.assertEqual(action["slot_0"]["move_id"], "moonblast")
 
 
 class MemoryTests(unittest.TestCase):
@@ -4053,6 +4201,236 @@ class RealPoolTests(unittest.TestCase):
         foe["max_hp"] = 500
         moves = [("spore", None, None, None, None), ("sludgebomb", None, None, None, None)]
         self.assertEqual(_turn(amoonguss, [foe], moves)["slot_0"]["move_id"], "spore")
+
+
+class FieldRuleTests(unittest.TestCase):
+    def setUp(self):
+        use_dataset(None)
+        use_known_sets(None)
+
+    def _board(self, user, foe, weather=None):
+        partner = mon("incineroar", ["fire", "dark"], spe=60)
+        observation = {
+            "turn": 3,
+            "active_pokemon": [user, partner],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+        }
+        if weather:
+            observation["weather"] = weather
+        return observation
+
+    def test_hurricane_thunder_and_bleakwind_are_certain_in_rain(self):
+        from battle_agent import _field_accuracy, _score_move
+
+        user = mon("pelipper", ["water", "flying"], spa=90, spe=100)
+        foe = mon("rillaboom", ["grass"], spd=80, spe=40)
+        dry = {"turn": 3, "active_pokemon": [user, mon("incineroar", ["fire", "dark"])], "opponent_active_pokemon": [foe]}
+        rain = {**dry, "weather": "RainDance"}
+        for move_id in ("hurricane", "thunder", "bleakwindstorm"):
+            self.assertEqual(_field_accuracy(move_id, 0.7, dry), 0.7)
+            self.assertEqual(_field_accuracy(move_id, 0.7, rain), 1.0)
+        info = {
+            "move_id": "hurricane",
+            "move_type": "flying",
+            "category": "special",
+            "base_power": 110,
+            "accuracy": 0.7,
+            "priority": 0,
+        }
+        self.assertGreater(
+            _score_move(info, 1, user, [foe], rain, 0),
+            _score_move(info, 1, user, [foe], dry, 0),
+        )
+
+    def test_sand_raises_rock_special_defense_and_chips_everyone_else(self):
+        from battle_agent import _hit_fraction, _pressure
+
+        user = mon("gardevoir", ["psychic", "fairy"], spa=130, spe=80)
+        rock = mon("garganacl", ["rock"], spd=110, hp=100)
+        clear = _hit_fraction(user, rock, "psychic", "special", 90, 1, {}, None, move_id="psychic")
+        sand = _hit_fraction(user, rock, "psychic", "special", 90, 1, {"weather": "sandstorm"}, None, move_id="psychic")
+        # The damage formula's flat +2 means the ratio sits just under the 1.5 defense boost.
+        self.assertGreater(clear / sand, 1.4)
+        self.assertLess(clear / sand, 1.5)
+        idle = mon("blissey", ["normal"], spa=20, spe=20)
+        idle["moves"] = ["Protect"]
+        plain = mon("snorlax", ["normal"], hp=160)
+        self.assertAlmostEqual(
+            _pressure(plain, [idle], {"weather": "sandstorm"}) - _pressure(plain, [idle], {}),
+            1 / 16,
+        )
+        self.assertEqual(_pressure(rock, [idle], {"weather": "sandstorm"}), _pressure(rock, [idle], {}))
+
+    def test_wide_guard_makes_a_spread_miss(self):
+        from battle_agent import _score_move
+
+        user = mon("garchomp", ["dragon", "ground"], atk=140, spe=100)
+        foe = mon("incineroar", ["fire", "dark"], hp=95, spe=60)
+        foe["base_stats"]["def"] = 70
+        foe["current_hp"] = 40
+        foe["max_hp"] = 200
+        other = mon("rillaboom", ["grass"], hp=100, spe=70)
+        other["base_stats"]["def"] = 70
+        other["current_hp"] = 40
+        other["max_hp"] = 200
+        quake = {
+            "move_id": "earthquake",
+            "move_type": "ground",
+            "category": "physical",
+            "base_power": 100,
+            "accuracy": 1,
+            "priority": 0,
+        }
+        slam = {**quake, "move_id": "bodyslam", "move_type": "normal", "base_power": 85}
+        board = self._board(user, foe)
+        board["opponent_active_pokemon"] = [foe, other]
+        open_quake = _score_move(quake, 0, user, [foe, other], board, 0)
+        open_slam = _score_move(slam, 1, user, [foe, other], board, 0)
+        self.assertGreater(open_quake, open_slam)
+        foe["moves"] = ["Wide Guard", "Flare Blitz"]
+        guarded = _score_move(quake, 0, user, [foe, other], board, 0)
+        self.assertLess(guarded, open_slam)
+        up = {**board, "opponent_side_conditions": ["wideguard"]}
+        self.assertEqual(_score_move(quake, 0, user, [foe, other], up, 0), -20)
+
+    def test_a_choice_item_locks_the_move_until_a_switch(self):
+        from battle_agent import _score_move
+
+        holder = mon("gardevoir", ["psychic", "fairy"], spa=130, spe=80)
+        holder["item"] = "Choice Specs"
+        holder["moves"] = ["Thunderbolt", "Moonblast"]
+        partner = mon("incineroar", ["fire", "dark"], spe=60)
+        foe = mon("blastoise", ["water"], spd=80, spe=50)
+        observation = {
+            "turn": 1,
+            "_session_id": "choice-lock",
+            "active_pokemon": [holder, partner],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+        }
+        choose_doubles_turn(observation, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "thunderbolt", "move_type": "electric", "category": "special", "base_power": 90, "targets": [1]},
+                ]},
+                {"slot": 1, "options": [{"type": "pass"}]},
+            ],
+        })
+        later = {**observation, "turn": 2}
+        bolt = {
+            "move_id": "thunderbolt",
+            "move_type": "electric",
+            "category": "special",
+            "base_power": 90,
+            "accuracy": 1,
+            "priority": 0,
+        }
+        blast = {**bolt, "move_id": "moonblast", "move_type": "fairy", "base_power": 95}
+        self.assertGreater(_score_move(bolt, 1, holder, [foe], later, 0), 0)
+        self.assertEqual(_score_move(blast, 1, holder, [foe], later, 0), -20)
+        switched = mon("garchomp", ["dragon", "ground"], atk=140, spe=100)
+        switched["item"] = "Choice Band"
+        freed = {**later, "active_pokemon": [switched, partner]}
+        outrage = {**bolt, "move_id": "outrage", "move_type": "dragon", "category": "physical", "base_power": 120}
+        self.assertGreater(_score_move(outrage, 1, switched, [foe], freed, 0), 0)
+
+    def test_helping_hand_is_half_the_partners_hit(self):
+        from battle_agent import _helping_hand_bonus, _score_move
+
+        attacker = mon("typhlosion", ["fire"], spa=160, spe=100)
+        foe = mon("ferrothorn", ["grass", "steel"], spd=60, spe=40)
+        info = {
+            "move_id": "eruption",
+            "move_type": "fire",
+            "category": "special",
+            "base_power": 150,
+            "accuracy": 1,
+            "priority": 0,
+        }
+        board = self._board(attacker, foe)
+        hit = _score_move(info, 1, attacker, [foe], board, 1)
+        attack = {"kind": "move", "info": info}
+        support = {"kind": "move", "info": {"move_id": "helpinghand", "base_power": 0}}
+        self.assertGreater(hit, 0)
+        self.assertAlmostEqual(_helping_hand_bonus(support, attack, {id(attack): hit}), 0.5 * hit)
+
+    def test_follow_me_keeps_the_partners_attack(self):
+        attacker = mon("typhlosion", ["fire"], spa=160, spe=40, spd=40, hp=70)
+        attacker["current_hp"] = 80
+        attacker["max_hp"] = 200
+        redirector = mon("indeedee", ["psychic", "normal"], hp=90, spd=140, spe=50)
+        foe = mon("dragapult", ["dragon", "ghost"], spa=150, spe=142, spd=40, hp=60)
+        foe["current_hp"] = 30
+        foe["max_hp"] = 160
+        foe["moves"] = ["Shadow Ball"]
+        action = choose_doubles_turn({
+            "turn": 4,
+            "_session_id": "follow-me",
+            "active_pokemon": [attacker, redirector],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "flamethrower", "move_type": "fire", "category": "special", "base_power": 90, "targets": [1]},
+                    {"type": "move", "move_id": "protect", "targets": [0]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "followme", "targets": [0]},
+                    {"type": "move", "move_id": "tackle", "move_type": "normal", "category": "physical", "base_power": 40, "targets": [1]},
+                ]},
+            ],
+        }, commit=False)
+        self.assertEqual(action["slot_0"]["move_id"], "flamethrower")
+        self.assertEqual(action["slot_1"]["move_id"], "followme")
+
+    def test_a_threatened_partner_can_leave_after_the_free_switch(self):
+        use_squads(None)
+        pelipper = mon("pelipper", ["water", "flying"], spa=90, spe=65, hp=60)
+        pelipper["ability"] = "Drizzle"
+        pelipper["moves"] = ["Hurricane", "Weather Ball", "Protect"]
+        safe = mon("archaludon", ["steel", "dragon"], spa=140, spe=86, hp=90, df=140)
+        safe["base_stats"]["def"] = 140
+        safe["moves"] = ["Flash Cannon", "Protect"]
+        partner = mon("amoonguss", ["grass", "poison"], spa=85, spe=30, hp=114)
+        partner["current_hp"] = 1
+        partner["max_hp"] = 200
+        partner["moves"] = ["Spore", "Pollen Puff"]
+        foe = mon("incineroar", ["fire", "dark"], atk=160, spe=90, hp=95)
+        foe["moves"] = ["Flare Blitz"]
+        team = [pelipper, safe, partner]
+        observation = {
+            "turn": 4,
+            "_session_id": "partner-leaves",
+            "active_pokemon": [{"species": "tornadus", "fainted": True}, partner],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+            "team": team,
+            "your_roster": team,
+        }
+        choose_doubles_turn(observation, {
+            "slots": [
+                {"slot": 0, "options": [{"type": "switch", "species": "pelipper"}]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "spore", "targets": [1]},
+                ]},
+            ],
+        })
+        nxt = choose_doubles_turn({
+            **observation,
+            "turn": 5,
+            "active_pokemon": [pelipper, partner],
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "hurricane", "move_type": "flying", "category": "special", "base_power": 110, "accuracy": 0.7, "targets": [1]},
+                    {"type": "switch", "species": "archaludon"},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "spore", "targets": [1]},
+                    {"type": "switch", "species": "archaludon"},
+                ]},
+            ],
+        }, commit=False)
+        self.assertNotEqual(nxt["slot_0"]["type"], "switch")
+        self.assertEqual(nxt["slot_1"], {"type": "switch", "species": "archaludon"})
 
 
 if __name__ == "__main__":
