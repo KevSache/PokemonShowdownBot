@@ -758,6 +758,8 @@ _OUR_TAILWIND: dict[str, tuple[int, int]] = {}
 # Session -> (turn our Trick Room was clicked, last turn it is still up).
 # Clicking it again removes the field, and the platform sometimes omits it.
 _OUR_TRICK_ROOM: dict[str, tuple[int, int]] = {}
+# Session -> Trick Room was up, so Tailwind stays illegal while a setter lives.
+_ROOM_SEEN: set[str] = set()
 
 
 def _lists_conditions_without(conditions: object, name: str) -> bool:
@@ -3140,6 +3142,20 @@ def _prefer_switch_after_protect(
         solo[id(choice)] = ceiling + lift
 
 
+def _without_forbidden_tailwind(parsed: list, observation: dict) -> list:
+    """Drop Tailwind while Trick Room, or a living setter, makes it illegal.
+
+    A slot whose only move is Tailwind keeps it, so the action stays legal.
+    """
+    if not _tailwind_forbidden(observation):
+        return parsed
+    cleaned = []
+    for choices in parsed:
+        kept = [choice for choice in choices if _folded_move(choice) != "tailwind"]
+        cleaned.append(kept or choices)
+    return cleaned
+
+
 def choose_doubles_turn(observation: dict, template: dict, *, commit: bool = True) -> dict:
     """Choose a legal action for both active slots.
 
@@ -3151,6 +3167,7 @@ def choose_doubles_turn(observation: dict, template: dict, *, commit: bool = Tru
     _prepare_checks(observation)
     slots = list(template.get("slots") or [])
     parsed = [_slot_choices(slot, index, observation) for index, slot in enumerate(slots[:2])]
+    parsed = _without_forbidden_tailwind(parsed, observation)
     while len(parsed) < 2:
         parsed.append([{"kind": "pass", "slot": len(parsed)}])
     actives = _active_pair(observation, slots)
@@ -4326,6 +4343,18 @@ def _move_hits_both_foes(move: dict) -> bool:
     return move_id in SPREAD_HITS_BOTH
 
 
+def _trick_room_field(observation: dict | None) -> bool:
+    """True when the observation's field list contains Trick Room."""
+    if not observation:
+        return False
+    chunks = [observation.get(key) for key in ("fields", "field", "pseudo_weather", "pseudoWeather", "field_conditions")]
+    field = observation.get("field")
+    if isinstance(field, dict):
+        chunks.extend(field.get(key) for key in ("pseudoWeather", "pseudo_weather", "fields"))
+    text = blob(chunks).replace(" ", "").replace("_", "")
+    return "trickroom" in text
+
+
 def _trick_room_up(observation: dict) -> bool:
     """True when Trick Room is already active.
 
@@ -4335,10 +4364,8 @@ def _trick_room_up(observation: dict) -> bool:
     """
     if not observation:
         return False
-    fields = observation.get("fields")
-    if fields is None:
-        fields = observation.get("field")
-    if "trickroom" in blob(fields).replace(" ", ""):
+    if _trick_room_field(observation):
+        _remember_trick_room(observation)
         return True
     remembered = _OUR_TRICK_ROOM.get(_session_key(observation))
     if not remembered:
@@ -4346,16 +4373,19 @@ def _trick_room_up(observation: dict) -> bool:
     clicked, last = remembered
     if not clicked < _turn_number(observation) <= last:
         return False
-    return not _lists_conditions_without(fields, "trickroom")
-
-
-def _trick_room_last_turn(observation: dict) -> bool:
-    """The last turn our Trick Room is still up. Opponent rooms have no count."""
-    remembered = _OUR_TRICK_ROOM.get(_session_key(observation))
-    if not remembered:
+    fields = observation.get("fields")
+    if fields is None:
+        fields = observation.get("field")
+    if _lists_conditions_without(fields, "trickroom"):
         return False
-    _clicked, last = remembered
-    return _turn_number(observation) == last
+    _remember_trick_room(observation)
+    return True
+
+
+def _remember_trick_room(observation: dict) -> None:
+    session = _session_key(observation)
+    if session:
+        _ROOM_SEEN.add(session)
 
 
 def _trick_room_setter_alive(observation: dict) -> bool:
@@ -4371,18 +4401,21 @@ def _trick_room_setter_alive(observation: dict) -> bool:
     return any(mon and not is_fainted(mon) and _species_key(mon) == setter for mon in party)
 
 
-def _tailwind_blocked_by_room(observation: dict | None) -> bool:
-    """Trick Room is up, and Tailwind would make this side move last.
+def _tailwind_forbidden(observation: dict | None) -> bool:
+    """Tailwind cannot go up under Trick Room, or while that setter can click it again.
 
-    The last turn is the exception when the setter is already fainted: the
-    room ends after this turn and nobody can click it again, so Tailwind
-    starts on the normal-speed turn.
+    The room makes the doubled side move last. After it ends, a living setter
+    can turn it back on, so Tailwind stays illegal until that Pokémon faints.
+    Before Trick Room has been up, Tailwind is still legal.
     """
-    if not observation or not _trick_room_up(observation):
+    if not observation:
         return False
-    if _trick_room_last_turn(observation) and not _trick_room_setter_alive(observation):
+    if _trick_room_up(observation):
+        return True
+    session = _session_key(observation)
+    if not session or session not in _ROOM_SEEN:
         return False
-    return True
+    return _trick_room_setter_alive(observation)
 
 
 def _acts_before(foe: dict, foe_priority: int, actor: dict, actor_priority: int, observation: dict) -> bool:
@@ -4783,7 +4816,7 @@ def _tailwind_score(actor: dict, foes: list[dict], observation: dict, info: dict
     if _tailwind_up(observation):
         # Setting it again does not refresh the field. Lose to any real move.
         return -400.0
-    if _tailwind_blocked_by_room(observation):
+    if _tailwind_forbidden(observation):
         # Doubling Speed under Trick Room makes the slow side move last.
         return -TAILWIND_UNDER_ROOM
     foe_tailwind = _tailwind_up(observation, opponent=True)
@@ -5434,14 +5467,14 @@ def _score_status(info: dict, actor: dict, foes: list[dict], observation: dict, 
     trick_room = _trick_room_up(observation)
     plan = _battle_plan(observation)
     if move_id == "tailwind":
-        if _tailwind_blocked_by_room(observation):
+        if _tailwind_forbidden(observation):
             return -TAILWIND_UNDER_ROOM
-        room_ending = (
-            _trick_room_up(observation)
-            and _trick_room_last_turn(observation)
-            and not _trick_room_setter_alive(observation)
-        )
-        if plan and plan["mode"] == "trickroom" and not our_tailwind and not room_ending:
+        if (
+            plan
+            and plan["mode"] == "trickroom"
+            and not our_tailwind
+            and _trick_room_setter_alive(observation)
+        ):
             return -400.0
         score = _tailwind_score(actor, foes, observation, info)
         if plan and plan["speed"] == "tailwind" and not our_tailwind and not trick_room:

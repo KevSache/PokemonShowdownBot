@@ -3536,36 +3536,50 @@ class OpponentSetupTests(unittest.TestCase):
         }, commit=False)
         self.assertEqual(action["slot_0"]["move_id"], "moonblast")
 
-    def test_tailwind_waits_until_the_last_turn_when_the_setter_is_dead(self):
-        from battle_agent import _OUR_TRICK_ROOM, _note_our_trick_room, _score_status
+    def test_tailwind_stays_illegal_until_the_setter_faints(self):
+        from battle_agent import _OUR_TRICK_ROOM, _ROOM_SEEN, _note_our_trick_room, _score_status
 
         whim = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
         whim["ability"] = "Prankster"
         foe = mon("torkoal", ["fire"], spe=20)
         info = {"move_id": "tailwind", "move_type": "flying", "base_power": 0, "priority": 1}
-        setter = {"species": "Farigiraf", "moves": ["Trick Room"], "fainted": True}
+        dead = {"species": "Farigiraf", "moves": ["Trick Room"], "fainted": True}
         alive = {"species": "Farigiraf", "moves": ["Trick Room"]}
         _note_our_trick_room(
             {"_session_id": "room-last", "turn": 1},
             {"slot_0": {"type": "move", "move_id": "trickroom"}},
         )
         try:
-            last = {
+            during = {
                 "_session_id": "room-last",
                 "turn": 5,
                 "fields": ["Trick Room"],
-                "your_roster": [setter],
+                "your_roster": [dead],
                 "active_pokemon": [whim],
             }
-            self.assertGreater(_score_status(info, whim, [foe], last), 0)
-            last["your_roster"] = [alive]
-            self.assertEqual(_score_status(info, whim, [foe], last), -1000)
-            earlier = dict(last)
-            earlier["turn"] = 4
-            earlier["your_roster"] = [setter]
-            self.assertEqual(_score_status(info, whim, [foe], earlier), -1000)
+            self.assertEqual(_score_status(info, whim, [foe], during), -1000)
+            after = {
+                "_session_id": "room-last",
+                "turn": 6,
+                "your_roster": [alive],
+                "active_pokemon": [whim],
+            }
+            self.assertEqual(_score_status(info, whim, [foe], after), -1000)
+            after["your_roster"] = [dead]
+            self.assertGreater(_score_status(info, whim, [foe], after), 0)
+            chosen = choose_doubles_turn(during, {
+                "slots": [
+                    {"slot": 0, "options": [
+                        {"type": "move", "move_id": "tailwind", "targets": [0]},
+                        {"type": "move", "move_id": "moonblast", "move_type": "fairy", "category": "special", "base_power": 95, "targets": [1]},
+                    ]},
+                    {"slot": 1, "options": [{"type": "pass"}]},
+                ],
+            }, commit=False)
+            self.assertEqual(chosen["slot_0"]["move_id"], "moonblast")
         finally:
             _OUR_TRICK_ROOM.pop("room-last", None)
+            _ROOM_SEEN.discard("room-last")
 
     def test_a_finished_core_does_not_set_for_partners_who_do_not_benefit(self):
         from battle_agent import _mode_setter_switch, _score_status
