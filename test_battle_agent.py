@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import tempfile
 import types
 import unittest
@@ -22,6 +21,7 @@ from battle_agent import (
     use_draft_pool_log,
     use_draft_prior,
     use_known_sets,
+    use_squads,
 )
 
 
@@ -555,7 +555,7 @@ class DoublesTests(unittest.TestCase):
             partner = mon("incineroar", ["fire", "dark"], spe=60)
             foe = mon("ironvaliant", ["fairy", "fighting"], spa=200, spe=160)
             foe["base_stats"]["def"] = 90
-            foe["current_hp"] = 250
+            foe["current_hp"] = 45
             foe["max_hp"] = 250
             foe["moves"] = ["Moonblast"]
             observation = {
@@ -1788,6 +1788,7 @@ class DraftTests(unittest.TestCase):
     def tearDown(self):
         use_draft_prior(None)
         use_draft_pool_log(None)
+        use_squads(None)
 
     def test_formula_rewards_win_rate_and_sample_size(self):
         self.assertAlmostEqual(usage_score(10, 0.6), 20.0)
@@ -2062,6 +2063,7 @@ class DraftTests(unittest.TestCase):
             use_known_sets(None)
 
     def test_a_duo_with_a_good_record_into_their_pick_is_taken(self):
+        use_squads([])
         use_draft_prior({
             "pokemon": {
                 "garchomp": {"name": "Garchomp", "games": 10, "win_rate": 0.5},
@@ -2142,6 +2144,347 @@ class DraftTests(unittest.TestCase):
             _score_switch(pelipper, current, [water_foe], harmful, slot=0),
         )
 
+    def test_an_open_squad_is_drafted_ahead_of_a_better_record(self):
+        use_draft_prior({
+            "pokemon": {"whimsicott": {"name": "Whimsicott", "games": 5000, "win_rate": 0.9}},
+            "pairs": {},
+        })
+        rain = [
+            {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+        ]
+        self.assertEqual(battle_action(_draft_state(rain, []))["action"]["card_id"], "vgc-pelipper")
+        speed = [
+            {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-tornadus", "species": "Tornadus"},
+        ]
+        self.assertEqual(battle_action(_draft_state(speed, []))["action"]["card_id"], "vgc-pelipper")
+
+    def test_a_started_squad_is_finished_before_another_one_is_opened(self):
+        use_squads([
+            {"rank": 1, "framework": "Rain", "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"], "core": [], "description": ""},
+            {"rank": 2, "framework": "Room", "pokemon": ["Farigiraf", "Ursaluna", "Torkoal", "Iron Hands"], "core": [], "description": ""},
+        ])
+        use_draft_prior({
+            "pokemon": {"whimsicott": {"name": "Whimsicott", "games": 9000, "win_rate": 0.9}},
+            "pairs": {},
+        })
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-ursaluna", "species": "Ursaluna"},
+            {"card_id": "vgc-torkoal", "species": "Torkoal"},
+            {"card_id": "vgc-iron-hands", "species": "Iron Hands"},
+            {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
+        ]
+        self.assertEqual(
+            battle_action(_draft_state(cards, ["Pelipper"]))["action"]["card_id"],
+            "vgc-archaludon",
+        )
+        self.assertEqual(
+            battle_action(_draft_state(cards, ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"]))["action"]["card_id"],
+            "vgc-whimsicott",
+        )
+        broken = [card for card in cards if card["species"] != "Archaludon"]
+        self.assertEqual(battle_action(_draft_state(broken, []))["action"]["card_id"], "vgc-farigiraf")
+
+    def test_core_members_are_drafted_before_the_rest_of_the_team(self):
+        use_squads([{
+            "rank": 1,
+            "framework": "Armor Tail Trick Room",
+            "pokemon": ["Ursaluna", "Torkoal", "Farigiraf", "Iron Hands"],
+            "core": ["Farigiraf", "Ursaluna"],
+            "description": "",
+        }])
+        use_draft_prior({
+            "pokemon": {"ursaluna": {"name": "Ursaluna", "games": 9000, "win_rate": 0.9}},
+            "pairs": {},
+        })
+        cards = [
+            {"card_id": "vgc-ursaluna", "species": "Ursaluna"},
+            {"card_id": "vgc-torkoal", "species": "Torkoal"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-iron-hands", "species": "Iron Hands"},
+        ]
+        first = battle_action(_draft_state(cards, []))
+        self.assertEqual(first["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Prioritizing Armor Tail Trick Room", first["draft_plan"])
+        self.assertIn("Core: Farigiraf, Ursaluna", first["draft_plan"])
+        second = battle_action(_draft_state(cards, ["Farigiraf"]))
+        self.assertEqual(second["action"]["card_id"], "vgc-ursaluna")
+        self.assertIn("Staying on Armor Tail Trick Room", second["draft_plan"])
+
+    def test_an_opponents_pick_switches_the_team_and_says_so(self):
+        use_squads([
+            {
+                "rank": 1,
+                "framework": "Rain",
+                "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+                "core": ["Pelipper", "Archaludon", "Basculegion"],
+                "description": "",
+            },
+            {
+                "rank": 2,
+                "framework": "Armor Tail Trick Room",
+                "pokemon": ["Farigiraf", "Ursaluna", "Iron Hands", "Torkoal"],
+                "core": ["Farigiraf", "Ursaluna"],
+                "description": "",
+            },
+        ])
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-ursaluna", "species": "Ursaluna"},
+            {"card_id": "vgc-iron-hands", "species": "Iron Hands"},
+            {"card_id": "vgc-torkoal", "species": "Torkoal"},
+        ]
+        battle_action(_draft_state(cards, []))
+        kept = [card for card in cards if card["species"] in {"Pelipper", "Farigiraf", "Ursaluna", "Iron Hands", "Torkoal"}]
+        state = _draft_state(kept, ["Pelipper"])
+        state["observation"]["rosters"]["them"] = [{"species": "Archaludon"}]
+        decision = battle_action(state)
+        self.assertEqual(decision["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Opponent took Archaludon", decision["draft_plan"])
+        self.assertIn("Switching to Armor Tail Trick Room", decision["draft_plan"])
+
+    def test_a_shell_is_drafted_when_its_fourth_piece_is_not_in_the_pool(self):
+        use_squads(None)
+        use_draft_prior({
+            "pokemon": {"whimsicott": {"name": "Whimsicott", "games": 9000, "win_rate": 0.9}},
+            "pairs": {},
+        })
+        cards = [
+            {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+        ]
+        decision = battle_action(_draft_state(cards, []))
+        self.assertEqual(decision["action"]["card_id"], "vgc-pelipper")
+        self.assertIn("Prioritizing Rain", decision["draft_plan"])
+        self.assertNotIn("No listed team", decision["draft_plan"])
+
+    def test_a_finished_team_names_the_next_open_team(self):
+        use_squads([
+            {
+                "rank": 1,
+                "framework": "Rain",
+                "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+                "core": ["Pelipper", "Archaludon", "Basculegion"],
+                "description": "",
+            },
+            {
+                "rank": 2,
+                "framework": "Rain Tailwind",
+                "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Tornadus"],
+                "core": ["Pelipper", "Archaludon", "Basculegion"],
+                "description": "",
+            },
+        ])
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-tornadus", "species": "Tornadus"},
+        ]
+        battle_action(_draft_state(cards, []))
+        decision = battle_action(_draft_state(
+            cards, ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+        ))
+        self.assertEqual(decision["action"]["card_id"], "vgc-tornadus")
+        self.assertIn("Rain is complete", decision["draft_plan"])
+        self.assertIn("Next open team is Rain Tailwind", decision["draft_plan"])
+        self.assertNotIn("cannot be finished", decision["draft_plan"])
+
+    def test_a_missing_support_uses_the_next_row_of_the_same_shell(self):
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-indeedee-f", "species": "Indeedee-F"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+        ]
+        owned = ["Pelipper", "Archaludon", "Basculegion"]
+        decision = battle_action(_draft_state(cards, owned))
+        self.assertEqual(decision["action"]["card_id"], "vgc-indeedee-f")
+        self.assertIn("Rain Indeedee", decision["draft_plan"])
+
+    def test_a_missing_rain_attacker_keeps_the_rain_shell(self):
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-urshifu", "species": "Urshifu-Rapid-Strike"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+        ]
+        decision = battle_action(_draft_state(cards, ["Pelipper", "Archaludon"]))
+        self.assertEqual(decision["action"]["card_id"], "vgc-urshifu")
+        self.assertIn("Rain Urshifu", decision["draft_plan"])
+
+    def test_a_missing_slow_attacker_uses_the_next_trick_room_row(self):
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-torkoal", "species": "Torkoal"},
+            {"card_id": "vgc-iron-hands", "species": "Iron Hands"},
+            {"card_id": "vgc-kingambit", "species": "Kingambit"},
+            {"card_id": "vgc-hatterene", "species": "Hatterene"},
+        ]
+        decision = battle_action(_draft_state(cards, ["Farigiraf"]))
+        self.assertEqual(decision["action"]["card_id"], "vgc-torkoal")
+        self.assertIn("Farigiraf Trick Room", decision["draft_plan"])
+
+    def test_a_flex_row_name_still_selects_its_mode(self):
+        from battle_agent import _framework_mode
+
+        self.assertEqual(_framework_mode("Sun Kingambit"), "sun")
+        self.assertEqual(_framework_mode("Sand Tailwind"), "sand")
+        self.assertEqual(_framework_mode("Rain Whimsicott Tailwind"), "rain")
+        self.assertEqual(_framework_mode("Indeedee Trick Room Hands"), "trickroom")
+        self.assertEqual(_framework_mode("Tailwind Whimsicott"), "tailwind")
+
+    def test_a_core_piece_stays_in_while_its_setup_is_down(self):
+        from battle_agent import _setup_switch_penalty
+
+        use_squads([{
+            "rank": 1,
+            "framework": "Indeedee Trick Room",
+            "pokemon": ["Hatterene", "Indeedee-F", "Torkoal", "Ursaluna"],
+            "core": ["Hatterene", "Indeedee-F"],
+            "description": "",
+        }])
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Hatterene"},
+                {"species": "Indeedee-F"},
+                {"species": "Torkoal"},
+                {"species": "Ursaluna"},
+            ],
+        }
+        indeedee = {"species": "Indeedee-F", "current_hp": 100, "max_hp": 100}
+        ursaluna = {"species": "Ursaluna"}
+        self.assertGreaterEqual(_setup_switch_penalty(indeedee, ursaluna, observation), 1000)
+        self.assertEqual(_setup_switch_penalty(indeedee, {"species": "Hatterene"}, observation), 0)
+        hurt = {"species": "Indeedee-F", "current_hp": 20, "max_hp": 100}
+        self.assertEqual(_setup_switch_penalty(hurt, ursaluna, observation), 0)
+
+    def test_a_listed_team_is_brought_and_leads_its_setter(self):
+        use_squads([{
+            "rank": 1,
+            "framework": "Rain",
+            "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+            "core": ["Pelipper", "Archaludon", "Basculegion"],
+            "description": "",
+        }])
+        names = ["pelipper", "archaludon", "basculegion", "amoonguss", "snorlax", "blissey"]
+        roster = [mon(name, ["normal"]) for name in names]
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [mon("incineroar", ["fire", "dark"])]},
+            {"roster": names},
+        )
+        self.assertEqual(set(action["bring"]), {"pelipper", "archaludon", "basculegion", "amoonguss"})
+        self.assertIn("pelipper", action["leads"])
+
+    def test_a_finished_tailwind_core_leads_tornadus(self):
+        use_squads(None)
+        names = ["Tornadus", "Chien-Pao", "Dragonite", "Incineroar", "Amoonguss", "Garchomp"]
+        roster = []
+        for name in names:
+            card = {"species": name}
+            if name == "Tornadus":
+                card["ability"] = "Prankster"
+                card["moves"] = ["Tailwind", "Bleakwind Storm"]
+            if name == "Dragonite":
+                card["ability"] = "Multiscale"
+                card["moves"] = ["Extreme Speed", "Tailwind"]
+            roster.append(card)
+        action = choose_lineup(
+            {"your_roster": roster, "opponent_roster": [{"species": "Incineroar"}, {"species": "Rillaboom"}]},
+            {"roster": names},
+        )
+        self.assertIn("Tornadus", action["bring"])
+        self.assertEqual(set(action["leads"]), {"Tornadus", "Chien-Pao"})
+
+    def test_sand_and_rain_tailwind_lead_the_tailwind_user(self):
+        use_squads(None)
+        sand = ["Tyranitar", "Garchomp", "Gholdengo", "Talonflame", "Incineroar", "Amoonguss"]
+        sand_roster = []
+        for name in sand:
+            card = {"species": name}
+            if name == "Talonflame":
+                card["ability"] = "Gale Wings"
+                card["moves"] = ["Tailwind", "Brave Bird"]
+            sand_roster.append(card)
+        sand_leads = choose_lineup(
+            {"your_roster": sand_roster, "opponent_roster": [{"species": "Pelipper"}]},
+            {"roster": sand},
+        )["leads"]
+        self.assertEqual(set(sand_leads), {"Talonflame", "Tyranitar"})
+
+        rain = ["Pelipper", "Archaludon", "Basculegion", "Tornadus", "Incineroar", "Snorlax"]
+        rain_roster = []
+        for name in rain:
+            card = {"species": name}
+            if name == "Tornadus":
+                card["ability"] = "Prankster"
+                card["moves"] = ["Tailwind", "Bleakwind Storm"]
+            rain_roster.append(card)
+        rain_leads = choose_lineup(
+            {"your_roster": rain_roster, "opponent_roster": [{"species": "Incineroar"}]},
+            {"roster": rain},
+        )["leads"]
+        self.assertEqual(set(rain_leads), {"Tornadus", "Pelipper"})
+
+    def test_a_trick_room_team_sets_room_before_it_attacks(self):
+        from battle_agent import _score_status
+
+        use_squads([{
+            "rank": 1,
+            "framework": "Armor Tail Trick Room",
+            "pokemon": ["Farigiraf", "Ursaluna", "Iron Hands", "Torkoal"],
+            "core": ["Farigiraf", "Ursaluna"],
+            "description": "",
+        }])
+        user = mon("farigiraf", ["normal", "psychic"], spe=60)
+        foe = mon("incineroar", ["fire", "dark"], spe=60)
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "active_pokemon": [user, mon("ursaluna", ["ground", "normal"])],
+            "opponent_active_pokemon": [foe],
+        }
+        room = {"move_id": "trickroom", "base_power": 0, "accuracy": 1, "priority": -7, "move_type": "psychic"}
+        wind = dict(room, move_id="tailwind", priority=0)
+        redirect = dict(room, move_id="followme", priority=2)
+        self.assertGreater(_score_status(room, user, [foe], observation), 400)
+        self.assertLess(_score_status(wind, user, [foe], observation), 0)
+        self.assertGreater(_score_status(redirect, user, [foe], observation), 300)
+        bare = dict(observation)
+        bare.pop("your_roster")
+        bare["active_pokemon"] = [user, mon("incineroar", ["fire", "dark"])]
+        self.assertLess(_score_status(room, user, [foe], bare), 50)
+
 
 def _draft_state(cards: list[dict], owned: list[str]) -> dict:
     return {
@@ -2165,144 +2508,6 @@ def _draft_state(cards: list[dict], owned: list[str]) -> dict:
         },
     }
 
-
-class CheckTests(unittest.TestCase):
-    def test_groq_can_replace_a_failed_fake_out(self):
-        from move_check import review_decision
-
-        decision, state = _check_turn()
-        reply = (
-            '{"verdict":"fail","failure":"fakeout","replacement":'
-            '{"slot_0":{"type":"move","move_id":"knockoff","target":1},"slot_1":{"type":"pass"}}}'
-        )
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=lambda prompt: reply)
-        text = output.getvalue()
-        self.assertIn("slot 0: move fakeout target 1 | move knockoff target 1", text)
-        self.assertIn("Knock Off into Flutter Mane.", text)
-        self.assertNotIn("HTTP", text)
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "knockoff")
-        self.assertIn("Knock Off into Flutter Mane.", reviewed["reasoning_summary"])
-
-    def test_an_agreement_keeps_the_program_action(self):
-        from move_check import review_decision
-
-        decision, state = _check_turn()
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=lambda prompt: '{"verdict":"ok"}')
-        self.assertIn("Fake Out flinches Flutter Mane", output.getvalue())
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
-        self.assertNotIn("HTTP", reviewed["reasoning_summary"])
-
-    def test_an_illegal_or_unreadable_reply_is_ignored(self):
-        from move_check import review_decision
-
-        decision, state = _check_turn()
-        illegal = (
-            '{"verdict":"fail","failure":"fakeout","replacement":'
-            '{"slot_0":{"type":"move","move_id":"tackle","target":1},"slot_1":{"type":"pass"}}}'
-        )
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=lambda prompt: illegal)
-        self.assertIn("Fake Out flinches Flutter Mane", output.getvalue())
-        self.assertNotIn("HTTP", output.getvalue())
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
-
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=lambda prompt: "I would switch")
-        self.assertIn("Fake Out flinches Flutter Mane", output.getvalue())
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
-
-    def test_a_missing_key_keeps_the_action_without_calling_out(self):
-        import os
-
-        from move_check import review_decision
-
-        saved = {name: os.environ.get(name) for name in ("LLM_API_KEY", "GROQ_API_KEY")}
-        os.environ["LLM_API_KEY"] = ""
-        os.environ["GROQ_API_KEY"] = ""
-        try:
-            decision, state = _check_turn()
-            output = io.StringIO()
-            with redirect_stdout(output):
-                reviewed = review_decision(decision, state)
-        finally:
-            for name, value in saved.items():
-                if value is None:
-                    os.environ.pop(name, None)
-                else:
-                    os.environ[name] = value
-        self.assertIn("Fake Out flinches Flutter Mane", output.getvalue())
-        self.assertNotIn("HTTP", output.getvalue())
-        self.assertNotIn("API", output.getvalue())
-        self.assertIn("options:", output.getvalue())
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
-
-    def test_turn_one_fake_out_is_not_taken_away(self):
-        from move_check import review_decision
-
-        decision, state = _check_turn()
-        state["observation"]["turn"] = 1
-        reply = (
-            '{"verdict":"fail","failure":"fakeout","replacement":'
-            '{"slot_0":{"type":"move","move_id":"knockoff","target":1},"slot_1":{"type":"pass"}}}'
-        )
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=lambda prompt: reply)
-        self.assertIn("Fake Out flinches Flutter Mane", output.getvalue())
-        self.assertNotIn("HTTP", output.getvalue())
-        self.assertEqual(reviewed["action"]["slot_0"]["move_id"], "fakeout")
-
-    def test_the_draft_asks_for_a_choice_alongside_our_pick(self):
-        import threading
-
-        from move_check import review_decision
-
-        decision = {"action": {"type": "draft_pick", "card_id": "vgc-archaludon"}}
-        state = {
-            "phase": "draft",
-            "observation": {
-                "available_cards": [
-                    {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
-                    {"card_id": "vgc-archaludon", "species": "Archaludon"},
-                ],
-            },
-            "legal_actions": {
-                "actions": [
-                    {"input": {"action": {"type": "draft_pick", "card_id": "vgc-whimsicott"}}},
-                    {"input": {"action": {"type": "draft_pick", "card_id": "vgc-archaludon"}}},
-                ],
-            },
-        }
-        seen = []
-        check_started = threading.Event()
-        overlapped = []
-
-        def post(prompt: str) -> str:
-            seen.append(prompt)
-            if "Program action" not in prompt:
-                # The 15 second pick clock cannot pay for two requests in a row.
-                overlapped.append(check_started.wait(2))
-                return '{"card_id":"vgc-whimsicott"}'
-            check_started.set()
-            return '{"verdict":"ok"}'
-
-        output = io.StringIO()
-        with redirect_stdout(output):
-            reviewed = review_decision(decision, state, post=post)
-        text = output.getvalue()
-        self.assertEqual(len(seen), 2)
-        self.assertEqual(sum("Program action" in prompt for prompt in seen), 1)
-        self.assertEqual(overlapped, [True])
-        self.assertIn("ai draft choice: Whimsicott", text)
-        self.assertIn("Taking Archaludon.", text)
-        self.assertNotIn("Taking cards:", text)
-        self.assertEqual(reviewed["action"]["card_id"], "vgc-archaludon")
 
 
 def _check_turn() -> tuple[dict, dict]:
@@ -2461,6 +2666,65 @@ class SpeedControlTests(unittest.TestCase):
         self.assertEqual(_score_status(info, fast, slow, {"turn": 2, "fields": ["Trick Room"]}), 42)
         self.assertEqual(_score_status({"move_id": "thunderwave"}, setter, foes, {"turn": 2, "fields": ["Trick Room"]}), 4)
 
+    def test_farigiraf_does_not_undo_trick_room(self):
+        from battle_agent import _OUR_TRICK_ROOM, _score_status
+
+        use_squads([{
+            "rank": 1,
+            "framework": "Armor Tail Trick Room",
+            "pokemon": ["Farigiraf", "Ursaluna", "Iron Hands", "Torkoal"],
+            "core": ["Farigiraf", "Ursaluna"],
+            "description": "",
+        }])
+        try:
+            farigiraf = mon("farigiraf", ["normal", "psychic"], spa=110, spe=60)
+            partner = mon("ursaluna", ["ground", "normal"], spe=50)
+            foe = mon("incineroar", ["fire", "dark"], spe=60)
+            observation = {
+                "turn": 1,
+                "_session_id": "farigiraf-room",
+                "your_roster": [
+                    {"species": "Farigiraf"},
+                    {"species": "Ursaluna"},
+                    {"species": "Iron Hands"},
+                    {"species": "Torkoal"},
+                ],
+                "active_pokemon": [farigiraf, partner],
+                "opponent_active_pokemon": [foe, {"fainted": True}],
+            }
+            template = {
+                "type": "doubles_turn",
+                "slots": [
+                    {"slot": 0, "options": [
+                        {"type": "move", "move_id": "trickroom", "move_type": "psychic", "category": "status", "base_power": 0, "priority": -7, "targets": [0]},
+                        {"type": "move", "move_id": "psychic", "move_type": "psychic", "category": "special", "base_power": 90, "targets": [1]},
+                    ]},
+                    {"slot": 1, "options": [
+                        {"type": "move", "move_id": "facade", "move_type": "normal", "category": "physical", "base_power": 70, "targets": [1]},
+                    ]},
+                ],
+            }
+            _OUR_TRICK_ROOM.pop("farigiraf-room", None)
+            first = choose_doubles_turn(observation, template)
+            self.assertEqual(first["slot_0"]["move_id"], "trickroom")
+            observation["turn"] = 2
+            observation.pop("fields", None)
+            again = choose_doubles_turn(observation, template)
+            self.assertNotEqual(again["slot_0"]["move_id"], "trickroom")
+            # A listed field without Trick Room means the click failed or it was toggled off.
+            observation["fields"] = ["Grassy Terrain"]
+            listed = choose_doubles_turn(dict(observation), template)
+            self.assertEqual(listed["slot_0"]["move_id"], "trickroom")
+            # The room helping a Trick Room team is not undone just because the foes are slower.
+            room = {"move_id": "trickroom"}
+            slow = [mon("torkoal", ["fire"], spe=20)]
+            up = dict(observation)
+            up["fields"] = ["Trick Room"]
+            self.assertLess(_score_status(room, farigiraf, slow, up), 0)
+        finally:
+            _OUR_TRICK_ROOM.pop("farigiraf-room", None)
+            use_squads(None)
+
     def test_trick_room_reverses_who_outspeeds(self):
         from battle_agent import _outspeeds
 
@@ -2469,6 +2733,53 @@ class SpeedControlTests(unittest.TestCase):
         self.assertFalse(_outspeeds(100, 50, room))
         self.assertTrue(_outspeeds(50, 100, room))
         self.assertFalse(_outspeeds(80, 80, room))
+
+    def test_trick_room_makes_a_slow_attacker_hit_instead_of_protecting(self):
+        user = mon("ursaluna", ["ground", "normal"], atk=140, spe=50)
+        user["moves"] = ["Headlong Rush"]
+        user["current_hp"] = 80
+        user["max_hp"] = 200
+        partner = mon("indeedee", ["psychic", "normal"], spe=95)
+        foe = mon("incineroar", ["fire", "dark"], atk=150, spe=110, hp=95)
+        foe["moves"] = ["Flare Blitz"]
+        foe["current_hp"] = 70
+        foe["max_hp"] = 180
+        observation = {
+            "turn": 3,
+            "active_pokemon": [user, partner],
+            "opponent_active_pokemon": [foe, {"fainted": True}],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "headlongrush", "move_type": "ground", "category": "physical", "base_power": 120, "targets": [1]},
+                    {"type": "move", "move_id": "protect", "move_type": "normal", "category": "status", "base_power": 0, "targets": [0]},
+                ]},
+                {"slot": 1, "options": [{"type": "pass"}]},
+            ],
+        }
+        self.assertEqual(choose_doubles_turn(observation, template)["slot_0"]["move_id"], "protect")
+        observation["fields"] = ["Trick Room"]
+        self.assertEqual(choose_doubles_turn(observation, template)["slot_0"]["move_id"], "headlongrush")
+
+    def test_tailwind_drops_protect_when_we_knock_the_foe_out_first(self):
+        from battle_agent import _score_protect
+
+        user = mon("garchomp", ["dragon", "ground"], atk=130, spe=90)
+        user["moves"] = ["Earthquake"]
+        foe = mon("incineroar", ["fire", "dark"], hp=95, spe=110)
+        foe["moves"] = ["Flare Blitz"]
+        foe["current_hp"] = 70
+        foe["max_hp"] = 180
+        observation = {
+            "turn": 3,
+            "active_pokemon": [user],
+            "opponent_active_pokemon": [foe],
+        }
+        before = _score_protect(user, [foe], observation)
+        observation["side_conditions"] = ["tailwind"]
+        self.assertLess(_score_protect(user, [foe], observation), before)
 
     def test_fake_out_is_not_led_into_two_foes_that_cannot_flinch(self):
         actor = mon("incineroar", ["fire", "dark"], atk=115, spe=60)
@@ -2494,6 +2805,188 @@ class SpeedControlTests(unittest.TestCase):
         }
         action = choose_doubles_turn(observation, template)
         self.assertEqual(action["slot_0"]["move_id"], "flareblitz")
+
+
+class OpponentSetupTests(unittest.TestCase):
+    def tearDown(self):
+        use_squads(None)
+
+    def _squads(self):
+        use_squads([
+            {
+                "rank": 1,
+                "framework": "Tailwind",
+                "pokemon": ["Tornadus", "Chien-Pao", "Dragonite", "Iron Hands"],
+                "core": ["Tornadus", "Chien-Pao"],
+                "description": "",
+            },
+            {
+                "rank": 2,
+                "framework": "Armor Tail Trick Room",
+                "pokemon": ["Farigiraf", "Ursaluna", "Iron Hands", "Torkoal"],
+                "core": ["Farigiraf", "Ursaluna"],
+                "description": "",
+            },
+            {
+                "rank": 3,
+                "framework": "Rain",
+                "pokemon": ["Pelipper", "Archaludon", "Basculegion", "Amoonguss"],
+                "core": ["Pelipper", "Archaludon"],
+                "description": "",
+            },
+        ])
+
+    def test_trick_room_lets_tailwind_finish(self):
+        from battle_agent import _score_move, _setup_to_stop
+
+        self._squads()
+        setter = mon("farigiraf", ["normal", "psychic"], spa=90, spe=60)
+        partner = mon("ursaluna", ["ground", "normal"], spe=50)
+        wind = mon("tornadus", ["flying"], spa=70, spe=111)
+        wind["moves"] = ["Tailwind", "Bleakwind Storm"]
+        threat = mon("garchomp", ["dragon", "ground"], atk=150, spe=102)
+        threat["moves"] = ["Earthquake"]
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "active_pokemon": [setter, partner],
+            "opponent_team": [
+                {"species": "Tornadus"},
+                {"species": "Chien-Pao"},
+                {"species": "Dragonite"},
+                {"species": "Iron Hands"},
+            ],
+            "opponent_active_pokemon": [wind, threat],
+        }
+        self.assertIsNone(_setup_to_stop(observation))
+        room = {"move_id": "trickroom", "base_power": 0, "accuracy": 1, "priority": -7, "move_type": "psychic"}
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "trickroom", "move_type": "psychic", "category": "status", "base_power": 0, "priority": -7, "targets": [0]},
+                    {"type": "move", "move_id": "taunt", "move_type": "dark", "category": "status", "base_power": 0, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [{"type": "pass"}]},
+            ],
+        }
+        self.assertEqual(choose_doubles_turn(observation, template)["slot_0"]["move_id"], "trickroom")
+        actor = mon("incineroar", ["fire", "dark"], atk=115, spe=60)
+        fake = {"move_id": "fakeout", "base_power": 40, "category": "physical", "move_type": "normal", "accuracy": 1, "priority": 3}
+        into_wind = _score_move(fake, 1, actor, [wind, threat], observation, slot=0)
+        into_threat = _score_move(fake, 2, actor, [wind, threat], observation, slot=0)
+        self.assertGreater(into_threat, into_wind)
+
+    def test_tailwind_stops_trick_room_and_still_sets_tailwind(self):
+        self._squads()
+        torn = mon("tornadus", ["flying"], spa=110, spe=111)
+        torn["ability"] = "Prankster"
+        incin = mon("incineroar", ["fire", "dark"], atk=115, spe=60)
+        room = mon("farigiraf", ["normal", "psychic"], spa=50, spe=60)
+        room["moves"] = ["Trick Room", "Psychic"]
+        threat = mon("garchomp", ["dragon", "ground"], atk=150, spe=102)
+        threat["moves"] = ["Earthquake"]
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Tornadus"},
+                {"species": "Chien-Pao"},
+                {"species": "Dragonite"},
+                {"species": "Iron Hands"},
+            ],
+            "active_pokemon": [torn, incin],
+            "opponent_team": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "opponent_active_pokemon": [room, threat],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "bleakwindstorm", "move_type": "flying", "category": "special", "base_power": 100, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "fakeout", "move_type": "normal", "category": "physical", "base_power": 40, "priority": 3, "targets": [1, 2]},
+                    {"type": "move", "move_id": "knockoff", "move_type": "dark", "category": "physical", "base_power": 65, "targets": [1, 2]},
+                ]},
+            ],
+        }
+        action = choose_doubles_turn(observation, template)
+        self.assertEqual(action["slot_0"]["move_id"], "tailwind")
+        self.assertEqual(action["slot_1"]["move_id"], "fakeout")
+        self.assertEqual(action["slot_1"]["target"], 1)
+
+    def test_tailwind_is_not_set_when_trick_room_goes_up(self):
+        self._squads()
+        whim = mon("whimsicott", ["grass", "fairy"], spa=77, spe=116)
+        whim["ability"] = "Prankster"
+        partner = mon("garchomp", ["dragon", "ground"], atk=100, spe=102)
+        room = mon("farigiraf", ["normal", "psychic"], hp=200, spd=140, spe=60)
+        room["base_stats"]["def"] = 140
+        room["moves"] = ["Trick Room"]
+        room["current_hp"] = 400
+        room["max_hp"] = 400
+        partner_foe = mon("ursaluna", ["ground", "normal"], spe=50)
+        observation = {
+            "turn": 1,
+            "active_pokemon": [whim, partner],
+            "opponent_team": [
+                {"species": "Farigiraf"},
+                {"species": "Ursaluna"},
+                {"species": "Iron Hands"},
+                {"species": "Torkoal"},
+            ],
+            "opponent_active_pokemon": [room, partner_foe],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "tailwind", "move_type": "flying", "category": "status", "base_power": 0, "targets": [0]},
+                    {"type": "move", "move_id": "taunt", "move_type": "dark", "category": "status", "base_power": 0, "targets": [1, 2]},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "earthquake", "move_type": "ground", "category": "physical", "base_power": 100, "targets": [0]},
+                ]},
+            ],
+        }
+        action = choose_doubles_turn(observation, template)
+        self.assertEqual(action["slot_0"]["move_id"], "taunt")
+        self.assertEqual(action["slot_0"]["target"], 1)
+
+    def test_rain_hits_the_sun_setter(self):
+        from battle_agent import _score_move
+
+        self._squads()
+        user = mon("archaludon", ["steel", "dragon"], atk=105, spe=85)
+        sun = mon("torkoal", ["fire"], hp=80, spd=90, spe=20)
+        sun["ability"] = "Drought"
+        other = mon("magcargo", ["fire"], hp=80, spd=90, spe=20)
+        observation = {
+            "turn": 1,
+            "your_roster": [
+                {"species": "Pelipper"},
+                {"species": "Archaludon"},
+                {"species": "Basculegion"},
+                {"species": "Amoonguss"},
+            ],
+            "active_pokemon": [user, mon("basculegion", ["water", "ghost"])],
+            "opponent_active_pokemon": [sun, other],
+        }
+        hit = {"move_id": "bodyslam", "base_power": 85, "category": "physical", "move_type": "normal", "accuracy": 1, "priority": 0}
+        into_sun = _score_move(hit, 1, user, [sun, other], observation)
+        into_other = _score_move(hit, 2, user, [sun, other], observation)
+        self.assertGreater(into_sun, into_other + 100)
 
 
 class MemoryTests(unittest.TestCase):
@@ -2536,52 +3029,43 @@ class MemoryTests(unittest.TestCase):
         self.assertFalse(_protect_is_repeated(swapped, 0))
         self.assertEqual(previous_move(self.SESSION, 0, swapped), "")
 
-    def test_the_check_is_shown_last_turns_move(self):
-        from battle_agent import _TURN_HISTORY, commit_action
-        from move_check import review_decision
-
-        decision, state = _check_turn()
-        earlier = {**state, "observation": {**state["observation"], "turn": 3}}
-        commit_action(earlier, {"type": "doubles_turn", "slot_0": {"type": "move", "move_id": "protect", "target": 0}, "slot_1": {"type": "pass"}})
-        prompts = []
-
-        def post(prompt: str) -> str:
-            prompts.append(prompt)
-            return '{"verdict":"ok"}'
-
-        try:
-            with redirect_stdout(io.StringIO()):
-                review_decision(decision, state, post=post)
-        finally:
-            for slot in (0, 1):
-                _TURN_HISTORY.pop((state["session_id"], slot), None)
-        self.assertIn("Slot 0 previous move: protect", prompts[0])
-        self.assertIn("Slot 1 previous move: none", prompts[0])
 
 
 class EntryTests(unittest.TestCase):
-    def test_the_reviewed_action_is_the_one_remembered(self):
-        import move_check
+    def test_the_scorer_action_is_the_one_remembered(self):
         from battle_agent import _TURN_HISTORY, previous_move
         from showdown_agent import create_agent
 
         _, raw = _check_turn()
         raw["session_id"] = "entry-commit"
-        replaced = {
-            "type": "doubles_turn",
-            "slot_0": {"type": "move", "move_id": "fakeout", "target": 1},
-            "slot_1": {"type": "pass"},
-        }
         state = types.SimpleNamespace(raw=raw, legal_actions=[])
         try:
-            with mock.patch.object(move_check, "review_decision", lambda decision, raw: {**decision, "action": replaced}):
+            with redirect_stdout(io.StringIO()):
                 result = create_agent()(state, None)
             later = dict(raw["observation"], turn=5)
-            self.assertEqual(result.action, replaced)
-            self.assertEqual(previous_move("entry-commit", 0, later), "fakeout")
+            slot = result.action["slot_0"]
+            expected = slot.get("move_id", "") if slot.get("type") == "move" else ""
+            self.assertEqual(previous_move("entry-commit", 0, later), expected)
         finally:
             for slot in (0, 1):
                 _TURN_HISTORY.pop(("entry-commit", slot), None)
+
+    def test_a_draft_plan_is_printed(self):
+        import battle_agent
+        from showdown_agent import create_agent
+
+        decision = {
+            "action": {"type": "draft_pick", "card_id": "vgc-pelipper"},
+            "draft_plan": "Prioritizing Rain. Core: Pelipper, Archaludon, Basculegion. Taking Pelipper.",
+            "reasoning_summary": "Prioritizing Rain.",
+        }
+        state = types.SimpleNamespace(raw={"phase": "draft"}, legal_actions=[])
+        output = io.StringIO()
+        with mock.patch.object(battle_agent, "battle_action", return_value=decision), redirect_stdout(output):
+            result = create_agent()(state, None)
+        self.assertIn("[draft] Prioritizing Rain. Core: Pelipper, Archaludon, Basculegion.", output.getvalue())
+        self.assertNotIn("options:", output.getvalue())
+        self.assertEqual(result.action["card_id"], "vgc-pelipper")
 
     def test_a_scorer_error_still_sends_a_legal_turn(self):
         import battle_agent
@@ -2663,37 +3147,6 @@ class DraftFixTests(unittest.TestCase):
             self.assertEqual(writer.call_count, 1)
 
 
-class GroqRequestTests(unittest.TestCase):
-    def test_gpt_oss_reasoning_is_kept_short_and_never_read_as_the_answer(self):
-        import os
-
-        import move_check
-
-        sent = []
-        sent_requests = []
-
-        class Reply:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def read(self):
-                message = {"content": "", "reasoning": '{"verdict":"fail","failure":"fakeout"}'}
-                return json.dumps({"choices": [{"message": message}]}).encode("utf-8")
-
-        def fake_open(request, timeout):
-            sent.append(json.loads(request.data.decode("utf-8")))
-            sent_requests.append(request)
-            return Reply()
-
-        env = {"GROQ_API_KEY": "test", "LLM_API_KEY": "test", "LLM_MODEL": "openai/gpt-oss-20b"}
-        with mock.patch.dict(os.environ, env), mock.patch.object(move_check.urllib.request, "urlopen", fake_open):
-            with self.assertRaises(move_check.CheckFailed):
-                move_check._post_groq("prompt")
-        self.assertEqual(sent[0]["reasoning_effort"], "low")
-        self.assertIn("groq", sent_requests[0].get_header("User-agent").lower())
 
 
 _REPLAY = "\n".join([
@@ -3143,6 +3596,98 @@ class AddedRuleTests(unittest.TestCase):
         plain = dict(draco, move_id="dragonpulse")
         self.assertLess(_score_move(draco, 1, user, [foe], observation), _score_move(plain, 1, user, [foe], observation) - 40)
 
+    def test_recoil_is_subtracted_from_the_hit(self):
+        from battle_agent import _score_move
+
+        user = mon("rillaboom", ["grass"], atk=125, hp=100)
+        user["current_hp"] = 200
+        user["max_hp"] = 200
+        foe = mon("snorlax", ["normal"], hp=160)
+        foe["current_hp"] = 300
+        foe["max_hp"] = 300
+        observation = {"turn": 4, "active_pokemon": [user], "opponent_active_pokemon": [foe]}
+        hammer = {"move_id": "woodhammer", "base_power": 120, "category": "physical", "move_type": "grass", "accuracy": 1, "priority": 0}
+        plain = dict(hammer, move_id="powerwhip")
+        self.assertLess(_score_move(hammer, 1, user, [foe], observation), _score_move(plain, 1, user, [foe], observation) - 10)
+        rock = dict(user, ability="Rock Head")
+        self.assertAlmostEqual(
+            _score_move(hammer, 1, rock, [foe], observation),
+            _score_move(plain, 1, rock, [foe], observation),
+        )
+
+    def test_close_combat_pays_for_the_defense_drop_when_the_foe_lives(self):
+        from battle_agent import _score_move
+
+        user = mon("ironhands", ["fighting", "electric"], atk=100, hp=154)
+        user["current_hp"] = 240
+        user["max_hp"] = 240
+        foe = mon("snorlax", ["normal"], atk=110, hp=160)
+        foe["moves"] = ["Body Slam"]
+        foe["current_hp"] = 360
+        foe["max_hp"] = 360
+        observation = {"turn": 4, "active_pokemon": [user], "opponent_active_pokemon": [foe]}
+        combat = {"move_id": "closecombat", "base_power": 120, "category": "physical", "move_type": "fighting", "accuracy": 1, "priority": 0}
+        plain = dict(combat, move_id="brickbreak")
+        plain["base_power"] = 120
+        self.assertLess(_score_move(combat, 1, user, [foe], observation), _score_move(plain, 1, user, [foe], observation) - 10)
+
+    def test_knock_off_beats_flare_blitz_while_the_item_works(self):
+        from battle_agent import _knock_off_bonus, _score_move
+
+        user = mon("incineroar", ["fire", "dark"], atk=115, hp=95)
+        user["current_hp"] = 180
+        user["max_hp"] = 180
+        foe = mon("fluttermane", ["ghost", "fairy"], hp=55, spe=135)
+        foe["ability"] = "Protosynthesis"
+        foe["item"] = "Booster Energy"
+        foe["current_hp"] = 140
+        foe["max_hp"] = 140
+        observation = {"turn": 4, "active_pokemon": [user], "opponent_active_pokemon": [foe]}
+        knock = {"move_id": "knockoff", "base_power": 65, "category": "physical", "move_type": "dark", "accuracy": 1, "priority": 0}
+        blitz = {"move_id": "flareblitz", "base_power": 120, "category": "physical", "move_type": "fire", "accuracy": 1, "priority": 0}
+        self.assertGreater(_knock_off_bonus(foe), 0)
+        self.assertGreater(_score_move(knock, 1, user, [foe], observation), _score_move(blitz, 1, user, [foe], observation))
+        spent = dict(foe)
+        spent["item"] = ""
+        self.assertEqual(_knock_off_bonus(spent), 0)
+        self.assertLess(_score_move(knock, 1, user, [spent], observation), _score_move(knock, 1, user, [foe], observation) - 30)
+
+    def test_regenerator_pays_for_leaving_when_hurt(self):
+        from battle_agent import _score_switch
+
+        amoonguss = mon("amoonguss", ["grass", "poison"], hp=114)
+        amoonguss["ability"] = "Regenerator"
+        amoonguss["current_hp"] = 80
+        amoonguss["max_hp"] = 160
+        amoonguss["moves"] = ["Sludge Bomb"]
+        incoming = mon("incineroar", ["fire", "dark"])
+        foe = mon("snorlax", ["normal"])
+        observation = {"turn": 4, "active_pokemon": [amoonguss, incoming], "opponent_active_pokemon": [foe]}
+        healed = _score_switch(incoming, amoonguss, [foe], observation)
+        plain = dict(amoonguss, ability="")
+        self.assertGreater(healed, _score_switch(incoming, plain, [foe], observation) + 25)
+        full = dict(amoonguss, current_hp=160)
+        self.assertAlmostEqual(_score_switch(incoming, full, [foe], observation), _score_switch(incoming, dict(full, ability=""), [foe], observation))
+
+    def test_sucker_punch_misses_when_the_foe_will_not_attack(self):
+        from battle_agent import _score_move
+
+        user = mon("chienpao", ["dark", "ice"], atk=120, spe=135)
+        observation = {"turn": 4, "active_pokemon": [user]}
+        punch = {"move_id": "suckerpunch", "base_power": 70, "category": "physical", "move_type": "dark", "accuracy": 1, "priority": 1}
+        attacker = mon("garchomp", ["dragon", "ground"], atk=130)
+        attacker["moves"] = ["Earthquake"]
+        status = mon("amoonguss", ["grass", "poison"])
+        status["moves"] = ["Spore"]
+        low = mon("incineroar", ["fire", "dark"], atk=115)
+        low["moves"] = ["Flare Blitz"]
+        low["current_hp"] = 30
+        low["max_hp"] = 180
+        board = dict(observation, opponent_active_pokemon=[low], opponent_team=[low, mon("snorlax", ["normal"])])
+        self.assertGreater(_score_move(punch, 1, user, [attacker], dict(observation, opponent_active_pokemon=[attacker])), 0)
+        self.assertLess(_score_move(punch, 1, user, [status], dict(observation, opponent_active_pokemon=[status])), 0)
+        self.assertLess(_score_move(punch, 1, user, [low], board), 0)
+
     def test_sound_ball_and_powder_moves_respect_immunities(self):
         from battle_agent import _hit_fraction, _score_status
 
@@ -3172,6 +3717,62 @@ class AddedRuleTests(unittest.TestCase):
         half = _hit_fraction(torkoal, foe, "fire", "special", 150, 1, {}, None, move_id="eruption")
         self.assertLess(half, full * 0.6)
         self.assertGreater(half, full * 0.4)
+
+    def test_a_chip_into_eruption_beats_a_harder_hit_on_the_partner(self):
+        from battle_agent import _hp_cut_bonus, _score_move
+
+        user = mon("incineroar", ["fire", "dark"], spa=90, spe=60)
+        partner = mon("indeedee", ["psychic", "normal"], hp=60, spd=40)
+        torkoal = mon("torkoal", ["fire"], spa=140, hp=140, spd=120, spe=20)
+        torkoal["moves"] = ["Eruption"]
+        torkoal["current_hp"] = 250
+        torkoal["max_hp"] = 250
+        other = mon("snorlax", ["normal"], hp=110, spd=70)
+        other["base_stats"]["def"] = 70
+        other["moves"] = ["Body Slam"]
+        other["current_hp"] = 180
+        other["max_hp"] = 180
+        observation = {
+            "turn": 2,
+            "weather": "sun",
+            "active_pokemon": [user, partner],
+            "opponent_active_pokemon": [torkoal, other],
+        }
+        hit = {"move_id": "snarl", "base_power": 55, "category": "special", "move_type": "dark", "accuracy": 1, "priority": 0}
+        into_torkoal = _score_move(hit, 1, user, [torkoal, other], observation)
+        into_other = _score_move(hit, 2, user, [torkoal, other], observation)
+        self.assertGreater(into_torkoal, into_other)
+        plain = dict(torkoal)
+        plain["moves"] = ["Heat Wave"]
+        self.assertGreater(into_torkoal, _score_move(hit, 1, user, [plain, other], observation) + 8)
+        self.assertGreater(_hp_cut_bonus(torkoal, 0.2, observation, user), 0)
+        self.assertEqual(_hp_cut_bonus(torkoal, 1.0, observation, user), 0)
+        spout = mon("kyogre", ["water"], spa=150, hp=100, spd=90)
+        spout["moves"] = ["Water Spout"]
+        dragon = mon("regidrago", ["dragon"], spa=150, hp=100, spd=50)
+        dragon["moves"] = ["Dragon Energy"]
+        self.assertGreater(_hp_cut_bonus(spout, 0.2, observation, user), 0)
+        self.assertGreater(_hp_cut_bonus(dragon, 0.2, observation, user), 0)
+
+    def test_chipping_flail_does_not_raise_the_score(self):
+        from battle_agent import _hp_cut_bonus, _score_move
+
+        user = mon("incineroar", ["fire", "dark"], atk=160, spe=60)
+        flail = mon("hawlucha", ["fighting", "flying"], hp=80, spe=118)
+        flail["moves"] = ["Flail"]
+        flail["current_hp"] = 100
+        flail["max_hp"] = 100
+        plain = mon("hawlucha", ["fighting", "flying"], hp=80, spe=118)
+        plain["moves"] = ["Acrobatics"]
+        plain["current_hp"] = 100
+        plain["max_hp"] = 100
+        observation = {"turn": 3, "active_pokemon": [user]}
+        hit = {"move_id": "knockoff", "base_power": 65, "category": "physical", "move_type": "dark", "accuracy": 1, "priority": 0}
+        self.assertLess(_hp_cut_bonus(flail, 0.5, observation, user), 0)
+        self.assertLess(
+            _score_move(hit, 1, user, [flail], observation),
+            _score_move(hit, 1, user, [plain], observation),
+        )
 
     def test_a_card_that_completes_the_opponents_core_is_denied(self):
         from battle_agent import _deny_bonus

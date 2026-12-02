@@ -36,12 +36,10 @@ def create_agent():
         if decision is None:
             legal = getattr(state, "legal_actions", None) or []
             return legal[0] if legal else None
-        try:
-            from move_check import review_decision
-
-            decision = review_decision(decision, raw)
-        except Exception:
-            _report("review_decision failed; keeping the scorer's action")
+        plan = decision.get("draft_plan")
+        if plan:
+            sys.stdout.write(f"[draft] {plan}\n")
+            sys.stdout.flush()
         try:
             from battle_agent import commit_action
 
