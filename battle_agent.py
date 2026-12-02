@@ -757,6 +757,10 @@ def _tailwind_up(observation: dict | None, *, opponent: bool = False) -> bool:
 # (session, "us"|"foe", slot) -> {turn: species that occupied the slot when the turn was chosen}.
 # Fake Out works when this species was not there on the previous turn.
 _OCCUPANTS: dict[tuple, dict[int, str]] = {}
+# Session -> the turn a fainted slot was replaced. The next turn does not pivot again.
+_FREE_SWITCH_TURN: dict[str, int] = {}
+# Larger than the weather-setter switch and a strong attacker's value gap.
+BENCH_STAY = 1500.0
 # Session -> screen id -> (turn it was clicked, last turn it is still up).
 _OUR_SCREENS: dict[str, dict[str, tuple[int, int]]] = {}
 
@@ -795,6 +799,45 @@ def _find_slot(observation: dict, mon: dict | None, side: str) -> int | None:
             if isinstance(entry, dict) and _species_key(entry) == species and not is_fainted(entry):
                 return index
     return None
+
+
+def _note_free_switch(observation: dict, actives: list, action: dict) -> None:
+    """Remember a replacement sent in after a knockout."""
+    session = _session_key(observation)
+    if not session:
+        return
+    for index, key in enumerate(("slot_0", "slot_1")):
+        choice = action.get(key) or {}
+        active = actives[index] if index < len(actives) else None
+        if choice.get("type") == "switch" and is_fainted(active):
+            _FREE_SWITCH_TURN[session] = _turn_number(observation)
+            return
+
+
+def _just_replaced(observation: dict | None) -> bool:
+    """True on the turn after a fainted slot was replaced."""
+    noted = _FREE_SWITCH_TURN.get(_session_key(observation))
+    if noted is None:
+        return False
+    return _turn_number(observation) == noted + 1
+
+
+def _replacement_pivot(first: dict, second: dict, actives: list) -> bool:
+    """A free replacement and a switch by the Pokémon that is still in.
+
+    The fainted slot is choosing who comes in. The partner switching at the
+    same time sends the other bench Pokémon in immediately.
+    """
+    replaced = False
+    partner_left = False
+    for choice, active in zip((first, second), actives):
+        if choice.get("kind") != "switch":
+            continue
+        if is_fainted(active):
+            replaced = True
+        else:
+            partner_left = True
+    return replaced and partner_left
 
 
 def _fake_out_ready(observation: dict | None, actor: dict | None, *, slot: int | None = None, side: str = "us") -> bool:
@@ -1392,12 +1435,14 @@ def choose_draft(state: dict) -> dict | None:
 
     ``squads.csv`` is checked first. A row with at least two core members
     owned or still in the pool is a target, even when the fourth piece was
-    never offered. The target is the unfinished row we already have the most
-    of. A row whose core is all in the pool beats one with a broken core,
-    then the fuller row, then the better rank. Members that are not in the
-    pool are skipped. Once every reachable piece of a row is owned, a
-    different row is not opened from nothing, and the record score fills the
-    rest.
+    never offered. The first core name has to be one of those: it is the
+    piece the shell cannot start without, so rain closes when Pelipper is
+    gone even if Archaludon and Basculegion remain. The target is the
+    unfinished row we already have the most of. A row whose core is all in
+    the pool beats one with a broken core, then the fuller row, then the
+    better rank. Members that are not in the pool are skipped. Once every
+    reachable piece of a row is owned, a different row is not opened from
+    nothing, and the record score fills the rest.
     """
     global _LAST_DRAFT_PLAN
     record_draft_pool(state)
@@ -1413,9 +1458,18 @@ def choose_draft(state: dict) -> dict | None:
     best_score = None
     best_key = None
     best = None
+    legal = {
+        fold_species(str(card.get("species") or card.get("name") or ""))
+        for card in options
+    }
+    owned_folded = {fold_species(name) for name in owned}
     for card in options:
         species = str(card.get("species") or card.get("name") or "")
         score = _draft_score(species, owned, foes)
+        # Archaludon and Basculegion only appear on rain rows. Without Pelipper
+        # those rows cannot play, so the record must not start them anyway.
+        if _rain_locked(species, owned_folded, legal):
+            score -= 1_000_000
         key = (score, str(card.get("card_id") or ""))
         if best is None or score > best_score or (score == best_score and key[1] < best_key):
             best_score = score
@@ -1485,6 +1539,24 @@ def _draft_order(squad: dict) -> list[str]:
     return ordered
 
 
+def _rain_locked(species: str, owned: set[str], legal: set[str]) -> bool:
+    """True when every listed team that uses this card is rain, and Pelipper is gone.
+
+    The rain rows cannot function without Pelipper. A card that also fits a
+    sand, sun, Trick Room, or Tailwind row is still draftable.
+    """
+    if "pelipper" in owned or "pelipper" in legal:
+        return False
+    key = fold_species(species)
+    rows = [
+        squad for squad in _squads()
+        if any(fold_species(name) == key for name in squad.get("pokemon") or [])
+    ]
+    if not rows:
+        return False
+    return all(_framework_mode(squad.get("framework") or "") == "rain" for squad in rows)
+
+
 def _framework_mode(framework: str) -> str:
     text = framework.lower()
     if "trick room" in text:
@@ -1511,10 +1583,12 @@ def _squad_target(options: list[dict], owned: list[str]) -> dict | None:
     """The next card of the squad we are building, when one can still be reached.
 
     A row is open when at least two of its core members are owned or still
-    legal. A flex that is not in this pool is skipped. The row we already own the
-    most of wins, and a row whose core is all in the pool beats a broken core.
-    An equal core keeps the fuller row, then the better rank. A row we have
-    taken every reachable piece of does not start a different row from nothing.
+    legal, and the first core name is one of them. That name is the mode
+    setter. A flex that is not in this pool is skipped. The row we already
+    own the most of wins, and a row whose core is all in the pool beats a
+    broken core. An equal core keeps the fuller row, then the better rank.
+    A row we have taken every reachable piece of does not start a different
+    row from nothing.
     """
     owned_folded = {fold_species(name) for name in owned}
     legal = {
@@ -1528,6 +1602,8 @@ def _squad_target(options: list[dict], owned: list[str]) -> dict | None:
         folded = [fold_species(name) for name in order]
         reachable = [key in owned_folded or key in legal for key in folded]
         core = [fold_species(name) for name in (squad.get("core") or squad.get("pokemon") or [])]
+        if not core or (core[0] not in owned_folded and core[0] not in legal):
+            continue
         core_reachable = sum(1 for key in core if key in owned_folded or key in legal)
         if core_reachable < 2 or sum(reachable) < 2:
             continue
@@ -2464,6 +2540,7 @@ def _commit_turn(observation: dict, actives: list[dict | None], foes: list[dict]
     _note_our_trick_room(observation, action)
     _note_our_screens(observation, actives, action)
     _note_occupants(observation, actives, foes)
+    _note_free_switch(observation, actives, action)
     _store_protect_watch(observation, actives, foes, action)
 
 
@@ -2731,6 +2808,8 @@ def choose_doubles_turn(observation: dict, template: dict, *, commit: bool = Tru
             _attach_actor(second, actor_b)
             score = solo[id(first)] + solo[id(second)]
             score += _synergy(first, second, actor_a, actor_b, foes, observation)
+            if _replacement_pivot(first, second, actives):
+                score -= BENCH_STAY
             score -= _friendly_fire(first, actor_b, observation)
             score -= _friendly_fire(second, actor_a, observation)
             # Helping Hand, Follow Me, and the other ally moves do nothing when the
@@ -3219,6 +3298,10 @@ def _score_switch(incoming: dict, current: dict | None, foes: list[dict], observ
     score += _check_switch_bonus(incoming, current, foes, observation)
     score += _regenerator_bonus(current)
     score -= _setup_switch_penalty(current, incoming, observation)
+    # The replacement was just chosen. Switching again sends the other bench
+    # Pokémon in before this one has acted.
+    if _just_replaced(observation):
+        score -= BENCH_STAY
     return score
 
 
@@ -4904,10 +4987,132 @@ def _synergy(
         and first.get("target") == second.get("target")
     ):
         bonus += 8
+    bonus += _ko_coverage(first, second, actor_a, actor_b, foes or [], observation or {})
     if first["kind"] == "switch" and second["kind"] == "switch":
         bonus -= 8
         bonus -= _setter_double_switch_penalty(first, second, observation)
     return bonus
+
+
+def _single_foe(choice: dict, foes: list[dict]) -> dict | None:
+    """The one opposing Pokémon a single-target damaging move is aimed at."""
+    if choice.get("kind") != "move":
+        return None
+    target = int(choice.get("target") or 0)
+    if target not in (1, 2) or target > len(foes):
+        return None
+    info = choice.get("info") or {}
+    move_id = fold_species(info.get("move_id") or choice.get("move_id"))
+    if float(info.get("base_power") or 0) <= 0 and move_id not in PERCENT_HP_MOVES:
+        return None
+    foe = foes[target - 1]
+    if not foe or is_fainted(foe):
+        return None
+    return foe
+
+
+def _targeted_damage(
+    actor: dict,
+    foe: dict,
+    choice: dict,
+    foes: list[dict],
+    observation: dict,
+    *,
+    protect: bool,
+) -> tuple[float, float]:
+    """Damage fraction into this foe, and the points that hit adds to the move.
+
+    ``protect`` applies the same 0.15 factor the move score uses when this foe
+    is expected to Protect. The fraction itself does not change.
+    """
+    info = choice.get("info") or {}
+    move_id = fold_species(info.get("move_id") or choice.get("move_id"))
+    target = int(choice.get("target") or 0)
+    if _priority_blocked(info, actor, target, foes, observation):
+        return 0.0, 0.0
+    if move_id == "suckerpunch" and not _sucker_punch_lands(foe, foes, observation):
+        return 0.0, 0.0
+    if _psychic_terrain_blocks(_move_priority(info, actor, observation), foe, observation):
+        return 0.0, 0.0
+    category = str(info.get("category") or "")
+    power = float(info.get("base_power") or 0)
+    screens = observation.get("opponent_side_conditions")
+    stamina_hits = _stamina_multihit_fraction(
+        actor, foe, str(info.get("move_type") or ""), category, power, 1.0, observation, screens, move_id,
+    )
+    fraction = _hit_fraction(
+        actor, foe, str(info.get("move_type") or ""), category, power, 1.0, observation, screens, move_id=move_id,
+    ) if stamina_hits is None else stamina_hits
+    if stamina_hits is not None and fraction < 1:
+        return 0.0, 0.0
+    fraction *= _spread_scale(move_id, target, [foe], observation)
+    if fraction <= 0:
+        return 0.0, 0.0
+    weight = float(info.get("accuracy") or 1) * _threat_weights(foes).get(id(foe), 1.0)
+    if protect and id(foe) in _expected_protect_ids(foes, observation) and not _hits_through_protect(actor, move_id, category):
+        weight *= PROTECT_CONNECT_FACTOR
+    capped = _hits_partner(move_id) and _partner_alive(observation)
+    piece = 100 * (min(fraction, 1.0) if capped else fraction)
+    value = piece * weight
+    if fraction >= 1:
+        value += 35 * weight
+    value -= _recoil_cost(move_id, actor, foe, fraction) * weight
+    if move_id == "knockoff":
+        value += _knock_off_bonus(foe) * weight
+    if value > 0:
+        priority = _move_priority(info, actor, observation)
+        value *= 1.0 - _faint_chance_before_move(actor, priority, foes, observation)
+    return fraction, value
+
+
+def _ko_coverage(
+    first: dict,
+    second: dict,
+    actor_a: dict | None,
+    actor_b: dict | None,
+    foes: list[dict],
+    observation: dict,
+) -> float:
+    """One knockout is enough. The other attack hits the other foe.
+
+    Two single-target moves that both knock out the same foe lose the smaller
+    hit, because that damage does not land twice. A split that keeps one of
+    those knockouts and damages the remaining foe counts the knockout in full,
+    so a likely Protect does not make both slots leave it.
+    """
+    if actor_a is None or actor_b is None:
+        return 0.0
+    foe_a = _single_foe(first, foes)
+    foe_b = _single_foe(second, foes)
+    if foe_a is None or foe_b is None:
+        return 0.0
+    if foe_a is foe_b:
+        fraction_a, value_a = _targeted_damage(actor_a, foe_a, first, foes, observation, protect=True)
+        fraction_b, value_b = _targeted_damage(actor_b, foe_b, second, foes, observation, protect=True)
+        if fraction_a >= 1 and fraction_b >= 1:
+            return -min(max(value_a, 0.0), max(value_b, 0.0))
+        return 0.0
+    bonus = 0.0
+    for stay, stay_actor, stay_foe, other, other_actor, other_foe in (
+        (first, actor_a, foe_a, second, actor_b, foe_b),
+        (second, actor_b, foe_b, first, actor_a, foe_a),
+    ):
+        stay_fraction, discounted = _targeted_damage(stay_actor, stay_foe, stay, foes, observation, protect=True)
+        if stay_fraction < 1:
+            continue
+        partner_fraction, _partner_value = _targeted_damage(
+            other_actor, stay_foe, other, foes, observation, protect=True,
+        )
+        if partner_fraction < 1:
+            continue
+        other_fraction, _other_value = _targeted_damage(
+            other_actor, other_foe, other, foes, observation, protect=True,
+        )
+        if other_fraction <= 0:
+            continue
+        _full_fraction, full = _targeted_damage(stay_actor, stay_foe, stay, foes, observation, protect=False)
+        bonus = max(bonus, full - discounted)
+    return max(0.0, bonus)
 
 
 def _spread_scale(move_id: object, target: int, recipients: list[dict], observation: dict) -> float:

@@ -185,6 +185,123 @@ class DoublesTests(unittest.TestCase):
         self.assertEqual(action["slot_1"]["type"], "move")
         self.assertEqual(action["slot_1"]["move_id"], "Protect")
 
+    def test_two_knockouts_on_one_foe_cover_the_other(self):
+        left = mon("rhydon", ["ground", "rock"], atk=180, spe=120, hp=160)
+        right = mon("snorlax", ["normal"], atk=180, spe=110, hp=160)
+        frail = mon("lickitung", ["normal"], hp=80, spd=40, spe=30)
+        frail["base_stats"]["def"] = 40
+        frail["current_hp"] = 30
+        frail["max_hp"] = 180
+        frail["moves"] = ["Protect", "Tackle"]
+        bulky = mon("chansey", ["normal"], hp=250, spd=40, spe=30)
+        bulky["base_stats"]["def"] = 40
+        bulky["current_hp"] = 400
+        bulky["max_hp"] = 400
+        bulky["moves"] = ["Tackle"]
+        observation = {
+            "turn": 4,
+            "_session_id": "coverage",
+            "active_pokemon": [left, right],
+            "opponent_active_pokemon": [frail, bulky],
+        }
+        strike = {
+            "type": "move",
+            "move_id": "bodyslam",
+            "move_type": "normal",
+            "category": "physical",
+            "base_power": 85,
+            "targets": [1, 2],
+        }
+        template = {
+            "type": "doubles_turn",
+            "slots": [
+                {"slot": 0, "options": [strike]},
+                {"slot": 1, "options": [dict(strike)]},
+            ],
+        }
+        action = choose_doubles_turn(observation, template)
+        self.assertEqual({action["slot_0"]["target"], action["slot_1"]["target"]}, {1, 2})
+
+        ghost = mon("gengar", ["ghost", "poison"], hp=80, spe=30)
+        ghost["base_stats"]["def"] = 40
+        ghost["current_hp"] = 400
+        ghost["max_hp"] = 400
+        ghost["moves"] = ["Tackle"]
+        observation["opponent_active_pokemon"] = [frail, ghost]
+        observation["_session_id"] = "coverage-immune"
+        piled = choose_doubles_turn(observation, template)
+        self.assertEqual(piled["slot_0"]["target"], 1)
+        self.assertEqual(piled["slot_1"]["target"], 1)
+
+    def test_a_free_switch_does_not_pivot_to_the_other_bench_pokemon(self):
+        use_squads(None)
+        pelipper = mon("pelipper", ["water", "flying"], spa=90, spe=65, hp=60)
+        pelipper["ability"] = "Drizzle"
+        pelipper["moves"] = ["Hurricane", "Weather Ball", "Tailwind", "Protect"]
+        arch = mon("archaludon", ["steel", "dragon"], spa=140, spe=86, hp=90)
+        arch["moves"] = ["Electro Shot", "Flash Cannon", "Draco Meteor", "Protect"]
+        basc = mon("basculegion", ["water", "ghost"], atk=150, spe=78, hp=120)
+        basc["moves"] = ["Wave Crash", "Last Respects", "Aqua Jet", "Protect"]
+        partner = mon("amoonguss", ["grass", "poison"], spa=85, spe=30, hp=114)
+        partner["moves"] = ["Spore", "Pollen Puff", "Protect"]
+        foe = mon("rillaboom", ["grass"], atk=130, spe=85, hp=100)
+        foe["moves"] = ["Wood Hammer", "Grassy Glide"]
+        foe["current_hp"] = 160
+        foe["max_hp"] = 200
+        foe2 = mon("incineroar", ["fire", "dark"], atk=120, spe=70, hp=95)
+        foe2["moves"] = ["Flare Blitz", "Fake Out"]
+        team = [pelipper, arch, basc, partner]
+        brought = choose_doubles_turn({
+            "turn": 4,
+            "_session_id": "no-pivot",
+            "active_pokemon": [{"species": "tornadus", "fainted": True}, partner],
+            "opponent_active_pokemon": [foe, foe2],
+            "team": team,
+            "your_roster": team,
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "switch", "species": "pelipper"},
+                    {"type": "switch", "species": "archaludon"},
+                    {"type": "switch", "species": "basculegion"},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "spore", "targets": [1]},
+                    {"type": "move", "move_id": "pollenpuff", "move_type": "bug", "category": "special", "base_power": 90, "targets": [1, 2]},
+                    {"type": "switch", "species": "pelipper"},
+                    {"type": "switch", "species": "archaludon"},
+                    {"type": "switch", "species": "basculegion"},
+                ]},
+            ],
+        })
+        self.assertEqual(brought["slot_0"], {"type": "switch", "species": "pelipper"})
+        self.assertEqual(brought["slot_1"]["type"], "move")
+        nxt = choose_doubles_turn({
+            "turn": 5,
+            "_session_id": "no-pivot",
+            "active_pokemon": [pelipper, partner],
+            "opponent_active_pokemon": [foe, foe2],
+            "team": team,
+            "your_roster": team,
+        }, {
+            "slots": [
+                {"slot": 0, "options": [
+                    {"type": "move", "move_id": "hurricane", "move_type": "flying", "category": "special", "base_power": 110, "targets": [1, 2]},
+                    {"type": "move", "move_id": "protect", "targets": [0]},
+                    {"type": "switch", "species": "archaludon"},
+                    {"type": "switch", "species": "basculegion"},
+                ]},
+                {"slot": 1, "options": [
+                    {"type": "move", "move_id": "spore", "targets": [1]},
+                    {"type": "move", "move_id": "pollenpuff", "move_type": "bug", "category": "special", "base_power": 90, "targets": [1, 2]},
+                    {"type": "switch", "species": "archaludon"},
+                    {"type": "switch", "species": "basculegion"},
+                ]},
+            ],
+        }, commit=False)
+        self.assertNotEqual(nxt["slot_0"]["type"], "switch")
+        self.assertNotEqual(nxt["slot_1"]["type"], "switch")
+
     def test_immune_move_loses_to_a_move_that_hits(self):
         actor = mon("pikachu", ["electric"], spa=90)
         ground = mon("garchomp", ["dragon", "ground"], spd=80)
@@ -2258,6 +2375,59 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(decision["action"]["card_id"], "vgc-farigiraf")
         self.assertIn("Opponent took Archaludon", decision["draft_plan"])
         self.assertIn("Switching to Armor Tail Trick Room", decision["draft_plan"])
+
+    def test_a_sniped_pelipper_closes_rain_even_with_both_attackers_left(self):
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-pelipper", "species": "Pelipper"},
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-farigiraf", "species": "Farigiraf"},
+            {"card_id": "vgc-ursaluna", "species": "Ursaluna"},
+            {"card_id": "vgc-iron-hands", "species": "Iron Hands"},
+            {"card_id": "vgc-torkoal", "species": "Torkoal"},
+        ]
+        left = [card for card in cards if card["species"] != "Pelipper"]
+        opening = _draft_state(left, [])
+        opening["session_id"] = "pelipper-gone"
+        opening["observation"]["rosters"]["them"] = [{"species": "Pelipper"}]
+        first = battle_action(opening)
+        self.assertEqual(first["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Prioritizing Armor Tail Trick Room", first["draft_plan"])
+
+        battle_action(_draft_state(cards, ["Archaludon"]))
+        state = _draft_state(left, ["Archaludon"])
+        state["observation"]["rosters"]["them"] = [{"species": "Pelipper"}]
+        decision = battle_action(state)
+        self.assertEqual(decision["action"]["card_id"], "vgc-farigiraf")
+        self.assertIn("Opponent took Pelipper", decision["draft_plan"])
+        self.assertIn("Switching to Armor Tail Trick Room", decision["draft_plan"])
+        self.assertNotIn("Staying on Rain", decision["draft_plan"])
+
+    def test_rain_attackers_are_not_taken_when_pelipper_is_gone(self):
+        use_squads(None)
+        cards = [
+            {"card_id": "vgc-archaludon", "species": "Archaludon"},
+            {"card_id": "vgc-basculegion", "species": "Basculegion"},
+            {"card_id": "vgc-amoonguss", "species": "Amoonguss"},
+            {"card_id": "vgc-tornadus", "species": "Tornadus"},
+            {"card_id": "vgc-whimsicott", "species": "Whimsicott"},
+        ]
+        state = _draft_state(cards, [])
+        state["session_id"] = "no-pelipper"
+        state["observation"]["rosters"]["them"] = [{"species": "Pelipper"}]
+        decision = battle_action(state)
+        self.assertNotIn(decision["action"]["card_id"], {"vgc-archaludon", "vgc-basculegion"})
+        self.assertNotIn("Prioritizing Rain", decision["draft_plan"])
+        self.assertNotIn("Staying on Rain", decision["draft_plan"])
+
+        only_rain = [card for card in cards if card["species"] in {"Archaludon", "Basculegion"}]
+        fallback = _draft_state(only_rain, [])
+        fallback["session_id"] = "only-rain-left"
+        fallback["observation"]["rosters"]["them"] = [{"species": "Pelipper"}]
+        taken = battle_action(fallback)
+        self.assertIn(taken["action"]["card_id"], {"vgc-archaludon", "vgc-basculegion"})
 
     def test_a_shell_is_drafted_when_its_fourth_piece_is_not_in_the_pool(self):
         use_squads(None)
